@@ -3,19 +3,47 @@ package org.example.medistock.model;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Objects;
 
 /**
  * ExpiryRecord model owned by Member 4 (Expiry, Notifications & Reports).
- * Represents a medicine batch tracked for expiration lifecycle with risk level calculation.
+ * <p>
+ * Data Model &amp; Guided Project Role:
+ * Represents a tracked medicine batch's expiration lifecycle, dynamically computed days
+ * remaining, financial at-risk valuation, and risk classification ({@link ExpiryStatus}).
+ * Implements {@link Comparable} to support natural urgency ordering (most urgent first)
+ * across Stream pipelines and JavaFX TableView collections.
+ * </p>
  */
-public class ExpiryRecord {
+public class ExpiryRecord implements Comparable<ExpiryRecord> {
+
+    private static final DateTimeFormatter DISPLAY_DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     public enum ExpiryStatus {
-        EXPIRED,        // Days <= 0
+        EXPIRED,        // Days < 0
         CRITICAL,       // Days <= 15
         EXPIRING_SOON,  // Days <= 30
         ATTENTION,      // Days <= 60
-        SAFE            // Days > 60
+        SAFE;           // Days > 60
+
+        /**
+         * Classifies a batch's expiration risk level from remaining days.
+         *
+         * @param daysRemaining days between today and expiry date (negative if past due)
+         * @return classified {@link ExpiryStatus}
+         */
+        public static ExpiryStatus fromDaysRemaining(long daysRemaining) {
+            if (daysRemaining < 0) {
+                return EXPIRED;
+            } else if (daysRemaining <= 15) {
+                return CRITICAL;
+            } else if (daysRemaining <= 30) {
+                return EXPIRING_SOON;
+            } else if (daysRemaining <= 60) {
+                return ATTENTION;
+            }
+            return SAFE;
+        }
     }
 
     private String recordId;
@@ -91,7 +119,7 @@ public class ExpiryRecord {
     }
 
     public String getFormattedExpiryDate() {
-        return expiryDate != null ? expiryDate.format(DateTimeFormatter.ofPattern("dd MMM yyyy")) : "N/A";
+        return expiryDate != null ? expiryDate.format(DISPLAY_DATE_FORMATTER) : "N/A";
     }
 
     public long getDaysRemaining() {
@@ -117,6 +145,9 @@ public class ExpiryRecord {
     }
 
     public void setQuantity(int quantity) {
+        if (quantity < 0) {
+            throw new IllegalArgumentException("Quantity cannot be negative: " + quantity);
+        }
         this.quantity = quantity;
     }
 
@@ -125,6 +156,9 @@ public class ExpiryRecord {
     }
 
     public void setUnitPrice(double unitPrice) {
+        if (unitPrice < 0) {
+            throw new IllegalArgumentException("Unit price cannot be negative: " + unitPrice);
+        }
         this.unitPrice = unitPrice;
     }
 
@@ -177,6 +211,56 @@ public class ExpiryRecord {
 
     public void setRecordedAt(LocalDateTime recordedAt) {
         this.recordedAt = recordedAt;
+    }
+
+    /**
+     * Validates core invariant fields on this expiry record.
+     *
+     * @throws IllegalArgumentException if required fields are missing or numeric values are invalid
+     */
+    public void validate() {
+        if (batchNumber == null || batchNumber.isBlank()) {
+            throw new IllegalArgumentException("Batch number is required.");
+        }
+        if (medicineName == null || medicineName.isBlank()) {
+            throw new IllegalArgumentException("Medicine name is required.");
+        }
+        if (expiryDate == null) {
+            throw new IllegalArgumentException("Expiry date is required.");
+        }
+        if (quantity < 0) {
+            throw new IllegalArgumentException("Quantity cannot be negative.");
+        }
+        if (unitPrice < 0) {
+            throw new IllegalArgumentException("Unit price cannot be negative.");
+        }
+    }
+
+    @Override
+    public int compareTo(ExpiryRecord other) {
+        if (other == null) {
+            return -1;
+        }
+        int cmp = Long.compare(this.daysRemaining, other.daysRemaining);
+        if (cmp != 0) {
+            return cmp;
+        }
+        String leftBatch = this.batchNumber != null ? this.batchNumber : "";
+        String rightBatch = other.batchNumber != null ? other.batchNumber : "";
+        return leftBatch.compareToIgnoreCase(rightBatch);
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+        if (this == obj) return true;
+        if (!(obj instanceof ExpiryRecord other)) return false;
+        return Objects.equals(batchNumber, other.batchNumber)
+                && Objects.equals(pharmacyId, other.pharmacyId);
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(batchNumber, pharmacyId);
     }
 
     @Override

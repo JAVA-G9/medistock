@@ -1,27 +1,48 @@
 package org.example.medistock.controller.expiry;
 
+import com.medistock.model.Pharmacy;
+import com.medistock.util.SessionContext;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
-import javafx.scene.control.*;
+import javafx.scene.control.Alert;
+import javafx.scene.control.Button;
+import javafx.scene.control.ButtonBar;
+import javafx.scene.control.ButtonType;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.DatePicker;
+import javafx.scene.control.Dialog;
+import javafx.scene.control.Label;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.scene.layout.VBox;
+import javafx.stage.FileChooser;
+import javafx.stage.Window;
 import org.example.medistock.concurrency.ExpiryMonitorthread;
 import org.example.medistock.model.ExpiryRecord;
+import org.example.medistock.model.MedicineBatch;
 import org.example.medistock.service.expiry.ExpiryService;
 import org.example.medistock.service.reports.ReportsService;
 
+import java.io.File;
 import java.net.URL;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Objects;
 import java.util.ResourceBundle;
 
 /**
  * Controller for Medicine Expiry Monitoring view.
  * Folder: controller/expiry/
- * Owned by Member 4 (Expiry, Notifications & Reports).
- * Coordinates batch table display, filtering, daemon status tracing, and immediate scans.
+ * Owned by Member 4 (Expiry, Notifications &amp; Reports).
+ * Coordinates batch table display, Stream filtering, CRUD actions, CSV import/export,
+ * daemon status tracing, and immediate scans.
  */
 public class ExpiryController implements Initializable, ExpiryMonitorthread.ScanListener {
 
@@ -61,7 +82,13 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
     private final ExpiryMonitorthread monitorThread = ExpiryMonitorthread.getInstance();
     private final ObservableList<ExpiryRecord> recordsList = FXCollections.observableArrayList();
 
-    private final String currentPharmacyId = "PHARM-001";
+    private String getCurrentPharmacyId() {
+        Pharmacy current = SessionContext.getCurrentPharmacy();
+        if (current != null && current.getId() != null && !current.getId().isBlank()) {
+            return current.getId();
+        }
+        return "PHARM-001";
+    }
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -136,40 +163,57 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
      * Uses Platform.runLater to push results back to the JavaFX thread.
      */
     public void loadRecordsAsync() {
-        Thread worker = new Thread(() -> {
+        runBackground("ExpiryController-LoadAsync", () -> {
+            String pharmacyId = getCurrentPharmacyId();
             String query = txtSearch.getText();
             String filter = cmbStatusFilter.getValue();
-            List<ExpiryRecord> filtered = expiryService.filterRecords(currentPharmacyId, query, filter);
-            List<ExpiryRecord> all = expiryService.getAllExpiryRecords(currentPharmacyId);
-            ReportsService.InventoryHealthReport report = reportsService.generateReport(currentPharmacyId);
+            List<ExpiryRecord> filtered = expiryService.filterRecords(pharmacyId, query, filter);
+            List<ExpiryRecord> all = expiryService.getAllExpiryRecords(pharmacyId);
+            long distinctMedicines = countDistinctMedicines(filtered);
+            ReportsService.InventoryHealthReport report = reportsService.generateReport(pharmacyId);
 
             Platform.runLater(() -> {
                 recordsList.setAll(filtered);
-                if (lblTableCount != null)
-                    lblTableCount.setText(String.format("Showing %d of %d batches", filtered.size(), all.size()));
-                if (lblKpiNearExpiry != null) lblKpiNearExpiry.setText(String.valueOf(report.nearExpiryCount));
-                if (lblKpiCritical != null) lblKpiCritical.setText(String.valueOf(report.criticalCount));
-                if (lblKpiExpired != null) lblKpiExpired.setText(String.valueOf(report.expiredCount));
-                if (lblKpiAtRiskValue != null) lblKpiAtRiskValue.setText(String.format("$%.2f", report.atRiskValue));
+                updateTableCountLabel(filtered.size(), all.size(), distinctMedicines);
+                applyReportToKpis(report);
                 updateDaemonUiStatus();
             });
-        }, "ExpiryController-LoadAsync");
-        worker.setDaemon(true);
-        worker.start();
+        });
     }
 
     private void applyFilters() {
+        String pharmacyId = getCurrentPharmacyId();
         String query = txtSearch.getText();
         String filter = cmbStatusFilter.getValue();
-        List<ExpiryRecord> filtered = expiryService.filterCachedRecords(currentPharmacyId, query, filter);
+        List<ExpiryRecord> filtered = expiryService.filterCachedRecords(pharmacyId, query, filter);
+        int totalCached = expiryService.getCachedExpiryRecordsOnly(pharmacyId).size();
+        long distinctMedicines = countDistinctMedicines(filtered);
         recordsList.setAll(filtered);
+        updateTableCountLabel(filtered.size(), totalCached, distinctMedicines);
+    }
+
+    private long countDistinctMedicines(List<ExpiryRecord> records) {
+        return records.stream()
+                .map(ExpiryRecord::getMedicineName)
+                .filter(Objects::nonNull)
+                .map(String::trim)
+                .filter(name -> !name.isEmpty())
+                .distinct()
+                .count();
+    }
+
+    private void updateTableCountLabel(int shown, int total, long distinctMedicines) {
         if (lblTableCount != null) {
-            lblTableCount.setText(String.format("Showing %d of %d batches", filtered.size(), expiryService.getCachedExpiryRecordsOnly(currentPharmacyId).size()));
+            lblTableCount.setText(String.format("Showing %d of %d batches (%d medicines)", shown, total, distinctMedicines));
         }
     }
 
     private void updateKpis() {
-        ReportsService.InventoryHealthReport report = reportsService.generateCachedReport(currentPharmacyId);
+        applyReportToKpis(reportsService.generateCachedReport(getCurrentPharmacyId()));
+    }
+
+    private void applyReportToKpis(ReportsService.InventoryHealthReport report) {
+        if (report == null) return;
         if (lblKpiNearExpiry != null) lblKpiNearExpiry.setText(String.valueOf(report.nearExpiryCount));
         if (lblKpiCritical != null) lblKpiCritical.setText(String.valueOf(report.criticalCount));
         if (lblKpiExpired != null) lblKpiExpired.setText(String.valueOf(report.expiredCount));
@@ -198,18 +242,19 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
 
     @FXML
     private void handleTriggerImmediateScan(ActionEvent event) {
-        new Thread(() -> {
-            List<ExpiryRecord> urgent = expiryService.checkAndProcessExpiries(currentPharmacyId);
+        runBackground("ImmediateScan-Worker", () -> {
+            String pharmacyId = getCurrentPharmacyId();
+            List<ExpiryRecord> urgent = expiryService.checkAndProcessExpiries(pharmacyId);
+            int totalTracked = expiryService.getCachedExpiryRecordsOnly(pharmacyId).size();
             Platform.runLater(() -> {
                 loadRecords();
-                Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                alert.setTitle("Expiry Scan Complete");
-                alert.setHeaderText("Real-Time Batch Verification Finished");
-                alert.setContentText(String.format("Scan processed %d tracked batches. Flagged %d critical or near-expiry batches.",
-                        expiryService.getAllExpiryRecords(currentPharmacyId).size(), urgent.size()));
-                alert.showAndWait();
+                showAlert(Alert.AlertType.INFORMATION,
+                        "Expiry Scan Complete",
+                        "Real-Time Batch Verification Finished",
+                        String.format("Scan processed %d tracked batches. Flagged %d critical or near-expiry batches.",
+                                totalTracked, urgent.size()));
             });
-        }, "ImmediateScan-Worker").start();
+        });
     }
 
     @FXML
@@ -230,17 +275,126 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
     }
 
     @FXML
+    private void handleUpdateSelectedExpiry(ActionEvent event) {
+        ExpiryRecord selected = expiryTableView.getSelectionModel().getSelectedItem();
+        if (selected == null) {
+            showAlert(Alert.AlertType.WARNING,
+                    "No Batch Selected",
+                    "Select a Batch Row",
+                    "Please select a batch in the table before updating its expiry date.");
+            return;
+        }
+
+        Dialog<LocalDate> dialog = new Dialog<>();
+        dialog.setTitle("Update Batch Expiry Date");
+        dialog.setHeaderText("Batch " + selected.getBatchNumber() + " — " + selected.getMedicineName());
+
+        ButtonType saveButtonType = new ButtonType("Save Date", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(saveButtonType, ButtonType.CANCEL);
+
+        DatePicker datePicker = new DatePicker(selected.getExpiryDate() != null ? selected.getExpiryDate() : LocalDate.now());
+        datePicker.setEditable(false);
+        VBox content = new VBox(8.0, new Label("Select new expiry date:"), datePicker);
+        dialog.getDialogPane().setContent(content);
+        dialog.setResultConverter(btn -> btn == saveButtonType ? datePicker.getValue() : null);
+
+        dialog.showAndWait().ifPresent(newDate -> runBackground("UpdateBatchExpiry-Worker", () -> {
+            try {
+                boolean updated = expiryService.updateBatchExpiry(selected.getBatchNumber(), newDate);
+                expiryService.invalidateCache();
+                Platform.runLater(() -> {
+                    loadRecordsAsync();
+                    showAlert(updated ? Alert.AlertType.INFORMATION : Alert.AlertType.WARNING,
+                            "Update Batch Expiry",
+                            updated ? "Expiry Date Updated" : "Batch Not Updated",
+                            updated
+                                    ? String.format("Batch %s expiry updated to %s.", selected.getBatchNumber(), newDate)
+                                    : "Could not locate batch " + selected.getBatchNumber() + " for update.");
+                });
+            } catch (IllegalArgumentException ex) {
+                Platform.runLater(() -> showAlert(Alert.AlertType.ERROR,
+                        "Validation Error",
+                        "Invalid Expiry Date",
+                        ex.getMessage()));
+            }
+        }));
+    }
+
+    @FXML
+    private void handleExportCsv(ActionEvent event) {
+        String pharmacyId = getCurrentPharmacyId();
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export Expiry Records to CSV");
+        chooser.setInitialFileName("expiry-records-" + pharmacyId + ".csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+        Window window = expiryTableView.getScene() != null ? expiryTableView.getScene().getWindow() : null;
+        File chosen = chooser.showSaveDialog(window);
+        if (chosen == null) return;
+
+        runBackground("ExportExpiryCsv-Worker", () -> {
+            try {
+                int exported = expiryService.exportExpiryRecordsToCsv(pharmacyId, chosen.toPath());
+                Platform.runLater(() -> showAlert(Alert.AlertType.INFORMATION,
+                        "CSV Export Complete",
+                        "Exported Expiry Schedule",
+                        String.format("Successfully exported %d expiry records to:%n%s", exported, chosen.getAbsolutePath())));
+            } catch (Exception ex) {
+                Platform.runLater(() -> showAlert(Alert.AlertType.ERROR,
+                        "Export Failed",
+                        "Unable to Export CSV",
+                        ex.getMessage()));
+            }
+        });
+    }
+
+    @FXML
+    private void handleImportCsv(ActionEvent event) {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Import Medicine Batches from CSV");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+        Window window = expiryTableView.getScene() != null ? expiryTableView.getScene().getWindow() : null;
+        File chosen = chooser.showOpenDialog(window);
+        if (chosen == null) return;
+
+        runBackground("ImportExpiryCsv-Worker", () -> {
+            try {
+                ExpiryService.FileOperationResult<MedicineBatch> result = expiryService.importBatchesFromCsv(chosen.toPath());
+                expiryService.invalidateCache();
+                Platform.runLater(() -> {
+                    loadRecordsAsync();
+                    StringBuilder msg = new StringBuilder();
+                    msg.append(String.format("Imported %d valid batch(es) from %s.", result.getProcessedCount(), chosen.getName()));
+                    if (result.hasErrors()) {
+                        msg.append(String.format("%n%nSkipped %d invalid row(s):%n", result.getValidationErrors().size()));
+                        result.getValidationErrors().stream().limit(5).forEach(err -> msg.append("• ").append(err).append('\n'));
+                    }
+                    showAlert(result.hasErrors() ? Alert.AlertType.WARNING : Alert.AlertType.INFORMATION,
+                            "CSV Import Summary",
+                            "Batch Import Finished",
+                            msg.toString());
+                });
+            } catch (Exception ex) {
+                Platform.runLater(() -> showAlert(Alert.AlertType.ERROR,
+                        "Import Failed",
+                        "Unable to Import CSV",
+                        ex.getMessage()));
+            }
+        });
+    }
+
+    @FXML
     private void handleDisposeExpired(ActionEvent event) {
         List<ExpiryRecord> expired = recordsList.stream()
                 .filter(r -> r.getStatus() == ExpiryRecord.ExpiryStatus.EXPIRED)
                 .toList();
 
         if (expired.isEmpty()) {
-            Alert info = new Alert(Alert.AlertType.INFORMATION);
-            info.setTitle("No Expired Stock");
-            info.setHeaderText("Inventory Clean");
-            info.setContentText("No expired batches found in the current view.");
-            info.showAndWait();
+            showAlert(Alert.AlertType.INFORMATION,
+                    "No Expired Stock",
+                    "Inventory Clean",
+                    "No expired batches found in the current view.");
             return;
         }
 
@@ -250,18 +404,34 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
         confirm.setContentText(String.format("Are you sure you want to quarantine and dispose %d expired batches?", expired.size()));
         confirm.showAndWait().ifPresent(response -> {
             if (response == ButtonType.OK) {
-                for (ExpiryRecord rec : expired) {
-                    expiryService.disposeBatch(rec.getBatchNumber());
-                }
-                expiryService.invalidateCache();
-                loadRecordsAsync();
+                runBackground("DisposeExpired-Worker", () -> {
+                    expired.stream()
+                            .map(ExpiryRecord::getBatchNumber)
+                            .forEach(expiryService::disposeBatch);
+                    expiryService.invalidateCache();
+                    Platform.runLater(this::loadRecordsAsync);
+                });
             }
         });
     }
 
+    private void runBackground(String threadName, Runnable task) {
+        Thread worker = new Thread(task, threadName);
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void showAlert(Alert.AlertType type, String title, String header, String content) {
+        Alert alert = new Alert(type);
+        alert.setTitle(title);
+        alert.setHeaderText(header);
+        alert.setContentText(content);
+        alert.showAndWait();
+    }
+
     @Override
     public void onScanCompleted(int cycle, List<ExpiryRecord> atRiskRecords) {
-        // Daemon sweep completed: update cycle counter & daemon widgets without firing duplicate DB queries
-        Platform.runLater(this::updateDaemonUiStatus);
+        // Daemon sweep refreshed dbCache on background thread; refresh table, KPIs & daemon widgets on FX thread
+        Platform.runLater(this::loadRecords);
     }
 }

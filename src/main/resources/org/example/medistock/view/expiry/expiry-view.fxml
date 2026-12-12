@@ -90,6 +90,9 @@
                     <Label text="📋 Tracked Medicine Batches &amp; Expiry Schedule" styleClass="card-section-title"/>
                     <Region HBox.hgrow="ALWAYS"/>
                     <Label fx:id="lblTableCount" text="Showing 0 batches" styleClass="text-muted"/>
+                    <Button text="✏ Update Expiry" onAction="#handleUpdateSelectedExpiry" styleClass="btn-action-secondary"/>
+                    <Button text="⤒ Import CSV" onAction="#handleImportCsv" styleClass="btn-action-secondary"/>
+                    <Button text="⤓ Export CSV" onAction="#handleExportCsv" styleClass="btn-action-primary"/>
                 </HBox>
 
                 <TableView fx:id="expiryTableView" styleClass="medistock-table" prefHeight="320.0" VBox.vgrow="ALWAYS">

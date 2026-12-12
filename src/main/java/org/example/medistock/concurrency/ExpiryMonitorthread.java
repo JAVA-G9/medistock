@@ -1,5 +1,7 @@
 package org.example.medistock.concurrency;
 
+import com.medistock.model.Pharmacy;
+import com.medistock.util.SessionContext;
 import javafx.application.Platform;
 import org.example.medistock.model.ExpiryRecord;
 import org.example.medistock.service.expiry.ExpiryService;
@@ -36,6 +38,9 @@ public class ExpiryMonitorthread extends Thread {
 
     public ExpiryMonitorthread(long intervalMillis) {
         super("MediStock-ExpiryMonitor-Daemon");
+        if (intervalMillis < 500) {
+            throw new IllegalArgumentException("Monitor sweep interval must be at least 500 ms.");
+        }
         this.intervalMillis = intervalMillis;
         setDaemon(true); // Daemon thread: does not prevent JVM termination
         setPriority(Thread.NORM_PRIORITY - 1); // Priority 4
@@ -91,8 +96,9 @@ public class ExpiryMonitorthread extends Thread {
             try {
                 lastScanTime.set(System.currentTimeMillis());
 
-                // Run sweep through ExpiryService first
-                List<ExpiryRecord> urgentRecords = ExpiryService.getInstance().checkAndProcessExpiries("PHARM-001");
+                // Run sweep through ExpiryService first using the active session pharmacy
+                String activePharmacyId = resolveActivePharmacyId();
+                List<ExpiryRecord> urgentRecords = ExpiryService.getInstance().checkAndProcessExpiries(activePharmacyId);
 
                 // Increment ONLY after successful sweep execution
                 int cycle = scanCycle.incrementAndGet();
@@ -135,6 +141,14 @@ public class ExpiryMonitorthread extends Thread {
                 getName(), scanCycle.get());
     }
 
+    private String resolveActivePharmacyId() {
+        Pharmacy current = SessionContext.getCurrentPharmacy();
+        if (current != null && current.getId() != null && !current.getId().isBlank()) {
+            return current.getId();
+        }
+        return "PHARM-001";
+    }
+
     public int getScanCycle() {
         return scanCycle.get();
     }
@@ -156,6 +170,9 @@ public class ExpiryMonitorthread extends Thread {
     }
 
     public void setIntervalMillis(long intervalMillis) {
+        if (intervalMillis < 500) {
+            throw new IllegalArgumentException("Monitor sweep interval must be at least 500 ms.");
+        }
         this.intervalMillis = intervalMillis;
     }
 }
