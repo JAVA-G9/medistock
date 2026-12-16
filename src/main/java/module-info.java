@@ -3,6 +3,7 @@ module org.example.medistock {
     requires javafx.fxml;
     requires java.sql;
 
+
     // FXML reflection access
     opens org.example.medistock to javafx.fxml;
     opens org.example.medistock.controller.exchange to javafx.fxml;
@@ -17,6 +18,8 @@ module org.example.medistock {
     opens org.example.medistock.model to javafx.base;
     opens com.medistock.model to javafx.base;
     opens com.medistock.concurrency to javafx.base;
+
+
 
     // Exports
     exports org.example.medistock;
