@@ -1,5 +1,17 @@
 package org.example.medistock.controller.inventory;
 
+
+import javafx.stage.FileChooser;
+
+import org.example.medistock.util.InventoryCsvHandler;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
@@ -937,4 +949,345 @@ public class inventoryController {
 
         fetchedBatchId = -1;
     }
+
+    // EXPORT INVENTORY TO CSV
+
+    @FXML
+    void exportInventoryToCsv(ActionEvent event) {
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export Inventory");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("CSV Files", "*.csv")
+        );
+        chooser.setInitialFileName("inventory.csv");
+
+        File file = chooser.showSaveDialog(inventoryTable.getScene().getWindow());
+
+        if (file == null) {
+            return;
+        }
+
+        List<String[]> rows = new ArrayList<>();
+
+        rows.add(new String[]{
+                "Medicine Name", "Batch Number",
+                "Manufacturing Date", "Expiry Date",
+                "Quantity Received", "Quantity Available",
+                "Purchase Price", "Selling Price",
+                "Pharmacy ID", "Status", "Received Date"
+        });
+
+        String sql =
+                "SELECT m.medicine_name, b.batch_number, " +
+                        "b.manufacturing_date, b.expiry_date, " +
+                        "b.quantity_received, b.quantity_available, " +
+                        "b.purchase_price, b.selling_price, " +
+                        "b.pharmacy_id, b.status, b.received_date " +
+                        "FROM medicine m INNER JOIN medicine_batch b " +
+                        "ON m.medicine_id = b.medicine_id " +
+                        "WHERE b.pharmacy_id = ? " +
+                        "ORDER BY m.medicine_name";
+
+        try (Connection con = getConnection();
+             PreparedStatement pst = con.prepareStatement(sql)) {
+
+            pst.setString(1, pharmacyId.getText().trim());
+
+            try (ResultSet rs = pst.executeQuery()) {
+
+                while (rs.next()) {
+
+                    rows.add(new String[]{
+                            rs.getString("medicine_name"),
+                            rs.getString("batch_number"),
+                            rs.getString("manufacturing_date"),
+                            rs.getString("expiry_date"),
+                            rs.getString("quantity_received"),
+                            rs.getString("quantity_available"),
+                            rs.getString("purchase_price"),
+                            rs.getString("selling_price"),
+                            rs.getString("pharmacy_id"),
+                            rs.getString("status"),
+                            rs.getString("received_date")
+                    });
+                }
+            }
+
+            InventoryCsvHandler.writeCSV(file, rows);
+
+            showMessage("Inventory exported successfully.");
+
+        } catch (SQLException | IOException e) {
+            e.printStackTrace();
+            showError("Could not export inventory.");
+        }
+    }
+
+
+    // IMPORT INVENTORY FROM CSV
+
+
+    @FXML
+    void importInventoryFromCsv(ActionEvent event) {
+
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Import Inventory CSV");
+        chooser.getExtensionFilters().add(
+                new FileChooser.ExtensionFilter("CSV Files", "*.csv")
+        );
+
+        File file = chooser.showOpenDialog(
+                inventoryTable.getScene().getWindow()
+        );
+
+        if (file == null) {
+            return;
+        }
+
+        try {
+
+            List<String[]> rows = InventoryCsvHandler.readCSV(file);
+
+            if (rows.size() < 2) {
+                showError("CSV file has no inventory records.");
+                return;
+            }
+
+            String[] expectedHeader = {
+                    "Medicine Name", "Batch Number",
+                    "Manufacturing Date", "Expiry Date",
+                    "Quantity Received", "Quantity Available",
+                    "Purchase Price", "Selling Price",
+                    "Pharmacy ID", "Status", "Received Date"
+            };
+
+            if (!Arrays.equals(rows.get(0), expectedHeader)) {
+                showError("Invalid CSV format. Please use the exported template.");
+                return;
+            }
+
+            // Validate all records before importing
+
+            for (int i = 1; i < rows.size(); i++) {
+
+                String[] row = rows.get(i);
+
+                if (row.length != 11) {
+                    showError("Invalid data at CSV row " + (i + 1));
+                    return;
+                }
+
+                try {
+
+                    if (row[0].isEmpty() || row[1].isEmpty()
+                            || row[2].isEmpty() || row[3].isEmpty()
+                            || row[4].isEmpty() || row[6].isEmpty()
+                            || row[7].isEmpty() || row[8].isEmpty()
+                            || row[9].isEmpty()) {
+
+                        throw new IllegalArgumentException();
+                    }
+
+                    LocalDate manufacturing = LocalDate.parse(row[2]);
+                    LocalDate expiry = LocalDate.parse(row[3]);
+
+                    if (manufacturing.isAfter(expiry)) {
+                        throw new IllegalArgumentException();
+                    }
+
+                    int received = Integer.parseInt(row[4]);
+
+                    int available = row[5].isEmpty()
+                            ? received
+                            : Integer.parseInt(row[5]);
+
+                    double purchase = Double.parseDouble(row[6]);
+                    double selling = Double.parseDouble(row[7]);
+
+                    if (received < 0 || available < 0
+                            || available > received
+                            || purchase < 0 || selling < 0) {
+
+                        throw new IllegalArgumentException();
+                    }
+
+                    if (!row[9].equals("AVAILABLE")
+                            && !row[9].equals("LOW STOCK")
+                            && !row[9].equals("OUT OF STOCK")
+                            && !row[9].equals("EXPIRED")) {
+
+                        throw new IllegalArgumentException();
+                    }
+
+                    if (!row[10].isEmpty()) {
+
+                        LocalDate receivedDateValue =
+                                LocalDate.parse(row[10]);
+
+                        if (receivedDateValue.isBefore(manufacturing)) {
+                            throw new IllegalArgumentException();
+                        }
+                    }
+
+                } catch (RuntimeException e) {
+
+                    showError("Invalid data at CSV row " + (i + 1)
+                            + ". Check dates, quantities and prices.");
+                    return;
+                }
+            }
+
+            // Preview imported records in TableView
+
+            ObservableList<showBean> preview =
+                    FXCollections.observableArrayList();
+
+            for (int i = 1; i < rows.size(); i++) {
+
+                String[] row = rows.get(i);
+
+                preview.add(new showBean(
+                        row[0],
+                        row[1],
+                        Integer.parseInt(row[4]),
+                        row[5].isEmpty()
+                                ? Integer.parseInt(row[4])
+                                : Integer.parseInt(row[5]),
+                        Double.parseDouble(row[6]),
+                        Double.parseDouble(row[7]),
+                        LocalDate.parse(row[3])
+                ));
+            }
+
+            inventoryList.setAll(preview);
+
+            inventoryRecordCount.setText(
+                    preview.size() + " preview records"
+            );
+
+            updateSummaryCards();
+
+            // Ask before saving to database
+
+            Alert confirm = new Alert(Alert.AlertType.CONFIRMATION);
+            confirm.setTitle("Confirm Import");
+            confirm.setHeaderText("Import inventory records?");
+            confirm.setContentText(
+                    preview.size() + " records will be added to the database."
+            );
+
+            if (confirm.showAndWait().orElse(ButtonType.CANCEL)
+                    != ButtonType.OK) {
+
+                loadInventoryTable();
+                return;
+            }
+
+            insertImportedRows(rows);
+
+        } catch (IOException e) {
+
+            e.printStackTrace();
+            showError("Could not read the CSV file.");
+        }
+    }
+
+    // INSERT IMPORTED RECORDS INTO DATABASE
+
+    private void insertImportedRows(List<String[]> rows) {
+
+        String medicineSql =
+                "SELECT medicine_id FROM medicine WHERE medicine_name = ?";
+
+        String insertSql =
+                "INSERT INTO medicine_batch " +
+                        "(medicine_id, batch_number, manufacturing_date, expiry_date, " +
+                        "quantity_received, purchase_price, pharmacy_id, status, " +
+                        "quantity_available, selling_price, received_date, medicine_name) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+
+        try (Connection con = getConnection()) {
+
+            con.setAutoCommit(false);
+
+            try (PreparedStatement medicinePst =
+                         con.prepareStatement(medicineSql);
+                 PreparedStatement insertPst =
+                         con.prepareStatement(insertSql)) {
+
+                for (int i = 1; i < rows.size(); i++) {
+
+                    String[] row = rows.get(i);
+
+                    medicinePst.setString(1, row[0]);
+
+                    int medicineId;
+
+                    try (ResultSet rs = medicinePst.executeQuery()) {
+
+                        if (!rs.next()) {
+                            throw new SQLException(
+                                    "Medicine not found: " + row[0]
+                            );
+                        }
+
+                        medicineId = rs.getInt("medicine_id");
+                    }
+
+                    insertPst.setInt(1, medicineId);
+                    insertPst.setString(2, row[1]);
+                    insertPst.setDate(3,
+                            java.sql.Date.valueOf(row[2]));
+                    insertPst.setDate(4,
+                            java.sql.Date.valueOf(row[3]));
+                    insertPst.setInt(5,
+                            Integer.parseInt(row[4]));
+                    insertPst.setDouble(6,
+                            Double.parseDouble(row[6]));
+                    insertPst.setString(7, row[8]);
+                    insertPst.setString(8, row[9]);
+                    insertPst.setInt(9,
+                            row[5].isEmpty()
+                                    ? Integer.parseInt(row[4])
+                                    : Integer.parseInt(row[5]));
+                    insertPst.setDouble(10,
+                            Double.parseDouble(row[7]));
+
+                    if (row[10].isEmpty()) {
+                        insertPst.setNull(11, java.sql.Types.DATE);
+                    } else {
+                        insertPst.setDate(11,
+                                java.sql.Date.valueOf(row[10]));
+                    }
+
+                    insertPst.setString(12, row[0]);
+
+                    insertPst.executeUpdate();
+                }
+
+                con.commit();
+
+            } catch (Exception e) {
+
+                con.rollback();
+                throw e;
+
+            } finally {
+                con.setAutoCommit(true);
+            }
+
+            loadBatchMedicines();
+            loadInventoryTable();
+
+            showMessage("Inventory imported successfully!");
+
+        } catch (Exception e) {
+
+            e.printStackTrace();
+            showError("Import failed: " + e.getMessage()
+                    + "\nNo records were imported.");
+        }
+    }
+
 }

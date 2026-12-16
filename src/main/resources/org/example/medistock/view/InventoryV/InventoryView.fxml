@@ -170,7 +170,13 @@
                                text="0 records loaded"/>
                      </children>
                   </VBox>
+                  <Button onAction="#importInventoryFromCsv"
+                          styleClass="ms-btn-secondary"
+                          text="⬆ Import CSV"/>
 
+                  <Button onAction="#exportInventoryToCsv"
+                          styleClass="ms-btn-primary"
+                          text="⬇ Export CSV"/>
                   <Button onAction="#refreshInventory"
                           styleClass="ms-btn-secondary"
                           text="↻  Refresh"/>
