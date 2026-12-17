@@ -40,7 +40,39 @@ public class ExchangeService {
     public ExchangeService(ExchangeRepository exchangeRepository, EventProducer eventProducer) {
         this.exchangeRepository = exchangeRepository;
         this.eventProducer = eventProducer;
-        initSampleData();
+        if (exchangeRepository.findAllListings().isEmpty()) {
+            initSampleData();
+        } else {
+            syncIdGeneratorsFromRepository();
+        }
+    }
+
+    private void syncIdGeneratorsFromRepository() {
+        listingIdGenerator.set(extractMaxIdSuffix(
+                exchangeRepository.findAllListings().stream().map(ExchangeListing::getListingId).toList(),
+                "LST-", 1000));
+        requestIdGenerator.set(extractMaxIdSuffix(
+                exchangeRepository.findAllRequests().stream().map(ExchangeRequest::getRequestId).toList(),
+                "REQ-", 5000));
+        transferIdGenerator.set(extractMaxIdSuffix(
+                exchangeRepository.findAllTransfers().stream().map(StockTransfer::getTransferId).toList(),
+                "TRF-", 8000));
+    }
+
+    private static int extractMaxIdSuffix(List<String> ids, String prefix, int defaultFloor) {
+        int max = defaultFloor;
+        for (String id : ids) {
+            if (id != null && id.startsWith(prefix)) {
+                try {
+                    int num = Integer.parseInt(id.substring(prefix.length()).trim());
+                    if (num > max) {
+                        max = num;
+                    }
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+        return max;
     }
 
     public static synchronized ExchangeService getInstance() {

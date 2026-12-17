@@ -139,9 +139,10 @@ public class DashboardController {
         setupLiveLogTable();
         refreshKpiMetrics();
 
-        // Asynchronously prewarm caches for Expiry & Notifications so clicks are 0ms instant
+        // Asynchronously prewarm caches for Member 3 & Member 4 so tab clicks are 0ms instant
         new Thread(() -> {
             try {
+                org.example.medistock.service.exchange.ExchangeService.getInstance().ensureWorkerStarted();
                 ExpiryService.getInstance().fetchBatchesFromDB("PHARM-001");
                 NotificationRepository.getInstance().findByPharmacyId("PHARM-001");
             } catch (Exception e) {

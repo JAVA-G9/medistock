@@ -2,6 +2,7 @@ package org.example.medistock.service.exchange;
 
 import org.example.medistock.concurrency.EventProducer;
 import org.example.medistock.model.ExchangeListing;
+import org.example.medistock.model.ExchangeRequest;
 import org.example.medistock.model.StockTransfer;
 import org.example.medistock.repository.exchange.InMemoryExchangeRepository;
 import org.example.medistock.util.CsvCodec;
@@ -32,7 +33,7 @@ public class ExchangeServiceCsvAndStreamTest {
 
     @BeforeEach
     public void setUp() {
-        exchangeService = new ExchangeService(new InMemoryExchangeRepository(), new EventProducer());
+        exchangeService = new ExchangeService(new InMemoryExchangeRepository(false), new EventProducer());
     }
 
     @Test
@@ -98,5 +99,44 @@ public class ExchangeServiceCsvAndStreamTest {
             assertTrue(active.get(i - 1).getExpiryDate().compareTo(active.get(i).getExpiryDate()) <= 0,
                     "Listings should be naturally ordered by earliest expiryDate (FEFO)");
         }
+    }
+
+    @Test
+    @DisplayName("Pre-populated repository skips sample seed and advances ID generators past max DB IDs")
+    public void testHydratedRepositorySkipsSeedAndAdvancesIdGenerators() {
+        InMemoryExchangeRepository preloadedRepo = new InMemoryExchangeRepository(false);
+        ExchangeListing existingListing = new ExchangeListing(
+                "LST-1042", "PHARM-001", "Apex Care", "Ciprofloxacin 500mg",
+                "CIP-DB-01", LocalDate.now().plusMonths(4), 100, 60.0, "Loaded from DB"
+        );
+        preloadedRepo.saveListing(existingListing);
+        preloadedRepo.saveRequest(new ExchangeRequest(
+                "REQ-5020", "LST-1042", "PHARM-002", "City Health", "PHARM-001",
+                "Ciprofloxacin 500mg", 10, 60.0, "Existing DB request"
+        ));
+        preloadedRepo.saveTransfer(new StockTransfer(
+                "TRF-8015", "REQ-5020", "LST-1042", "PHARM-001", "Apex Care",
+                "PHARM-002", "City Health", "Ciprofloxacin 500mg", "CIP-DB-01", 10, 600.0
+        ));
+
+        ExchangeService hydratedService = new ExchangeService(preloadedRepo, new EventProducer());
+
+        // Must NOT overwrite DB with 18 sample items
+        assertEquals(1, hydratedService.getAllListings().size());
+
+        // New IDs must advance past max existing IDs
+        ExchangeListing nextListing = hydratedService.createListing(
+                "PHARM-002", "City Health", "Ibuprofen 400mg", "IBU-NEW-01",
+                LocalDate.now().plusMonths(6), 50, 35.0, "Freshly published"
+        );
+        assertEquals("LST-1043", nextListing.getListingId());
+
+        ExchangeRequest nextReq = hydratedService.submitRequest(
+                "LST-1043", "PHARM-001", "Apex Care", 5, 35.0, "New request"
+        );
+        assertEquals("REQ-5021", nextReq.getRequestId());
+
+        StockTransfer nextTrf = hydratedService.approveRequest("REQ-5021", "PHARM-002");
+        assertEquals("TRF-8016", nextTrf.getTransferId());
     }
 }
