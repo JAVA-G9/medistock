@@ -6,11 +6,15 @@ import org.example.medistock.model.ExchangeRequest;
 import org.example.medistock.model.StockTransfer;
 import org.example.medistock.repository.exchange.ExchangeRepository;
 import org.example.medistock.repository.exchange.InMemoryExchangeRepository;
+import org.example.medistock.util.CsvCodec;
 
+import java.io.File;
+import java.io.IOException;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 /**
  * Core business service for Stock Exchange and Requests.
@@ -258,9 +262,7 @@ public class ExchangeService {
                         requestedQuantity, listing.getAvailableQuantity(), listingId));
             }
 
-            // Stock reserved atomically! Persist updated listing state
-            exchangeRepository.updateListing(listing);
-
+            // Stock reserved atomically! Persist updated listing + new request transactionally
             String requestId = "REQ-" + requestIdGenerator.incrementAndGet();
             ExchangeRequest request = new ExchangeRequest(
                     requestId, listingId, requesterPharmacyId, requesterPharmacyName,
@@ -268,7 +270,7 @@ public class ExchangeService {
                     requestedQuantity, offeredPrice, message
             );
 
-            exchangeRepository.saveRequest(request);
+            exchangeRepository.updateListingAndRequest(listing, request);
 
             // Notify via event producer
             eventProducer.publishStockReserved(listingId, requesterPharmacyId, listing.getSellerPharmacyId(),
@@ -352,10 +354,8 @@ public class ExchangeService {
 
         synchronized (listing) {
             listing.releaseReservation(request.getRequestedQuantity());
-            exchangeRepository.updateListing(listing);
-
             request.setStatus(ExchangeRequest.RequestStatus.REJECTED);
-            exchangeRepository.updateRequest(request);
+            exchangeRepository.updateListingAndRequest(listing, request);
 
             eventProducer.publishStockReleased(listing.getListingId(), request.getRequesterPharmacyId(),
                     listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
@@ -390,10 +390,8 @@ public class ExchangeService {
 
         synchronized (listing) {
             listing.releaseReservation(request.getRequestedQuantity());
-            exchangeRepository.updateListing(listing);
-
             request.setStatus(ExchangeRequest.RequestStatus.CANCELLED);
-            exchangeRepository.updateRequest(request);
+            exchangeRepository.updateListingAndRequest(listing, request);
 
             eventProducer.publishStockReleased(listing.getListingId(), requesterPharmacyId,
                     listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
@@ -517,5 +515,192 @@ public class ExchangeService {
 
         System.out.println(report);
         return report.toString();
+    }
+
+    // ==========================================
+    // STREAM API & COLLECTORS ANALYTICS (UNIT 5)
+    // ==========================================
+
+    /**
+     * Groups active/available listings by seller pharmacy and summarizes available stock valuation.
+     */
+    public Map<String, DoubleSummaryStatistics> getSellerValuationSummary() {
+        return getAllListings().stream()
+                .filter(l -> l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE)
+                .collect(Collectors.groupingBy(
+                        ExchangeListing::getSellerPharmacyName,
+                        Collectors.summarizingDouble(l -> l.getAvailableQuantity() * l.getUnitPrice())
+                ));
+    }
+
+    /**
+     * Partitions all listings into those with remaining available units (true) and exhausted/closed ones (false).
+     */
+    public Map<Boolean, List<ExchangeListing>> partitionListingsByAvailability() {
+        return getAllListings().stream()
+                .collect(Collectors.partitioningBy(l -> l.getAvailableQuantity() > 0));
+    }
+
+    /**
+     * Computes total monetary value of all available units across the marketplace using Stream reduction.
+     */
+    public double getTotalAvailableMarketValue() {
+        return getAllListings().stream()
+                .filter(l -> l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE)
+                .map(l -> l.getAvailableQuantity() * l.getUnitPrice())
+                .reduce(0.0, Double::sum);
+    }
+
+    /**
+     * Builds a formatted analytics report using Streams, sorted FEFO priorities, and Collectors.joining.
+     */
+    public String buildMarketplaceAnalyticsReport() {
+        List<ExchangeListing> all = getAllListings();
+        Map<String, DoubleSummaryStatistics> bySeller = getSellerValuationSummary();
+        Map<Boolean, List<ExchangeListing>> partitioned = partitionListingsByAvailability();
+        double totalMarketValue = getTotalAvailableMarketValue();
+
+        String soonestExpiring = all.stream()
+                .filter(l -> l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE && l.getAvailableQuantity() > 0)
+                .sorted()
+                .limit(3)
+                .map(l -> String.format("  • %s (%s) — Exp: %s | Avail: %d units",
+                        l.getMedicineName(), l.getBatchNumber(), l.getExpiryDate(), l.getAvailableQuantity()))
+                .collect(Collectors.joining("\n"));
+
+        String sellerBreakdown = bySeller.entrySet().stream()
+                .sorted(Map.Entry.<String, DoubleSummaryStatistics>comparingByValue(
+                        Comparator.comparingDouble(DoubleSummaryStatistics::getSum)).reversed())
+                .map(e -> String.format("  • %s: %d active listings | Total Value: ₹%.2f | Avg Listing: ₹%.2f",
+                        e.getKey(), e.getValue().getCount(), e.getValue().getSum(), e.getValue().getAverage()))
+                .collect(Collectors.joining("\n"));
+
+        return String.format(
+                "Total Listings: %d (Available: %d | Exhausted/Closed: %d)%n" +
+                "Total Available Market Value: ₹%.2f%n%n" +
+                "Seller Breakdown (Collectors.groupingBy):%n%s%n%n" +
+                "Top 3 Priority FEFO Batches (Earliest Expiry):%n%s",
+                all.size(),
+                partitioned.getOrDefault(true, List.of()).size(),
+                partitioned.getOrDefault(false, List.of()).size(),
+                totalMarketValue,
+                sellerBreakdown.isEmpty() ? "  (None)" : sellerBreakdown,
+                soonestExpiring.isEmpty() ? "  (None)" : soonestExpiring
+        );
+    }
+
+    // ==========================================
+    // FILE HANDLING & GENERIC CSV CODEC (UNIT 5)
+    // ==========================================
+
+    private CsvCodec<ExchangeListing> createListingCsvCodec(String defaultSellerId, String defaultSellerName) {
+        return new CsvCodec<>(
+                l -> new String[]{
+                        l.getListingId(),
+                        l.getSellerPharmacyId(),
+                        l.getSellerPharmacyName(),
+                        l.getMedicineName(),
+                        l.getBatchNumber(),
+                        l.getExpiryDate().toString(),
+                        String.valueOf(l.getTotalQuantity()),
+                        String.valueOf(l.getReservedQuantity()),
+                        String.valueOf(l.getAvailableQuantity()),
+                        String.format(Locale.US, "%.2f", l.getUnitPrice()),
+                        l.getStatus().name(),
+                        l.getNotes() != null ? l.getNotes() : ""
+                },
+                fields -> {
+                    if (fields.length < 5) {
+                        throw new IllegalArgumentException("Expected at least 5 CSV columns: medicineName,batchNumber,expiryDate(YYYY-MM-DD),quantity,unitPrice[,notes]");
+                    }
+                    // Supports both compact 5-6 column import template and 12-column exported marketplace CSV
+                    int offset = fields.length >= 10 ? 3 : 0;
+                    String medName = fields[offset].trim();
+                    String batch = fields[offset + 1].trim();
+                    LocalDate expiry = LocalDate.parse(fields[offset + 2].trim());
+                    int qty = Integer.parseInt(fields[offset + 3].trim());
+                    double price = Double.parseDouble(fields[offset + (offset > 0 ? 6 : 4)].trim());
+                    String notes = "";
+                    if (offset > 0 && fields.length > 11) {
+                        notes = fields[11].trim();
+                    } else if (offset == 0 && fields.length > 5) {
+                        notes = fields[5].trim();
+                    }
+                    if (medName.isEmpty() || batch.isEmpty()) {
+                        throw new IllegalArgumentException("Medicine name and batch number are required");
+                    }
+                    return new ExchangeListing(
+                            "IMPORT-PENDING", defaultSellerId, defaultSellerName,
+                            medName, batch, expiry, qty, price, notes
+                    );
+                },
+                l -> l.getTotalQuantity() > 0 && l.getUnitPrice() >= 0 && l.getExpiryDate() != null
+        );
+    }
+
+    public int exportListingsToCsv(File file) throws IOException {
+        String[] headers = {
+                "Listing ID", "Seller ID", "Seller Name", "Medicine Name",
+                "Batch Number", "Expiry Date", "Total Qty", "Reserved Qty",
+                "Available Qty", "Unit Price", "Status", "Notes"
+        };
+        CsvCodec<ExchangeListing> codec = createListingCsvCodec("", "");
+        return codec.exportToFile(file, headers, getAllListings());
+    }
+
+    public CsvCodec.ImportResult<ExchangeListing> importListingsFromCsv(
+            File file, String sellerPharmacyId, String sellerPharmacyName) throws IOException {
+        CsvCodec<ExchangeListing> codec = createListingCsvCodec(sellerPharmacyId, sellerPharmacyName);
+        List<ExchangeListing> parsed = new ArrayList<>();
+        CsvCodec.ImportResult<ExchangeListing> rawResult = codec.importFromFile(file, true, parsed);
+
+        List<ExchangeListing> published = new ArrayList<>();
+        List<String> errors = new ArrayList<>(rawResult.getErrors());
+
+        for (ExchangeListing template : parsed) {
+            try {
+                ExchangeListing created = createListing(
+                        sellerPharmacyId,
+                        sellerPharmacyName,
+                        template.getMedicineName(),
+                        template.getBatchNumber(),
+                        template.getExpiryDate(),
+                        template.getTotalQuantity(),
+                        template.getUnitPrice(),
+                        template.getNotes()
+                );
+                published.add(created);
+            } catch (Exception ex) {
+                errors.add("Publish error for " + template.getMedicineName() + ": " + ex.getMessage());
+            }
+        }
+        return new CsvCodec.ImportResult<>(published, errors);
+    }
+
+    public int exportTransfersToCsv(File file, String pharmacyId) throws IOException {
+        String[] headers = {
+                "Transfer ID", "Request ID", "Listing ID", "Source Pharmacy",
+                "Destination Pharmacy", "Medicine", "Batch", "Quantity",
+                "Total Price", "Status", "Tracking Number"
+        };
+        CsvCodec<StockTransfer> transferCodec = new CsvCodec<>(
+                t -> new String[]{
+                        t.getTransferId(),
+                        t.getRequestId(),
+                        t.getListingId(),
+                        t.getSourcePharmacyName(),
+                        t.getDestinationPharmacyName(),
+                        t.getMedicineName(),
+                        t.getBatchNumber(),
+                        String.valueOf(t.getQuantity()),
+                        String.format(Locale.US, "%.2f", t.getTotalPrice()),
+                        t.getStatus().name(),
+                        t.getTrackingNumber() != null ? t.getTrackingNumber() : ""
+                },
+                fields -> {
+                    throw new UnsupportedOperationException("Transfer CSV import is not enabled");
+                }
+        );
+        return transferCodec.exportToFile(file, headers, getTransfersForPharmacy(pharmacyId));
     }
 }

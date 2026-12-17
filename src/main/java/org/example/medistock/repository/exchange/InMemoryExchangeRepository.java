@@ -7,6 +7,7 @@ import org.example.medistock.util.DBConnection;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -120,31 +121,35 @@ public class InMemoryExchangeRepository implements ExchangeRepository {
     private void persistListingToDb(ExchangeListing l) {
         try (Connection con = DBConnection.connectToMySql()) {
             if (con != null) {
-                String sql = """
-                    INSERT INTO exchange_listing (listing_id, seller_pharmacy_id, seller_pharmacy_name, medicine_name, batch_number, expiry_date, total_quantity, reserved_quantity, unit_price, notes, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE
-                        total_quantity = VALUES(total_quantity),
-                        reserved_quantity = VALUES(reserved_quantity),
-                        status = VALUES(status)
-                """;
-                try (PreparedStatement ps = con.prepareStatement(sql)) {
-                    ps.setString(1, l.getListingId());
-                    ps.setString(2, l.getSellerPharmacyId());
-                    ps.setString(3, l.getSellerPharmacyName());
-                    ps.setString(4, l.getMedicineName());
-                    ps.setString(5, l.getBatchNumber());
-                    ps.setDate(6, java.sql.Date.valueOf(l.getExpiryDate()));
-                    ps.setInt(7, l.getTotalQuantity());
-                    ps.setInt(8, l.getReservedQuantity());
-                    ps.setDouble(9, l.getUnitPrice());
-                    ps.setString(10, l.getNotes());
-                    ps.setString(11, l.getStatus().name());
-                    ps.executeUpdate();
-                }
+                upsertListingStatement(con, l);
             }
         } catch (Exception e) {
             System.err.println("[ExchangeRepository] DB saveListing notice: " + e.getMessage());
+        }
+    }
+
+    private void upsertListingStatement(Connection con, ExchangeListing l) throws SQLException {
+        String sql = """
+            INSERT INTO exchange_listing (listing_id, seller_pharmacy_id, seller_pharmacy_name, medicine_name, batch_number, expiry_date, total_quantity, reserved_quantity, unit_price, notes, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE
+                total_quantity = VALUES(total_quantity),
+                reserved_quantity = VALUES(reserved_quantity),
+                status = VALUES(status)
+        """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, l.getListingId());
+            ps.setString(2, l.getSellerPharmacyId());
+            ps.setString(3, l.getSellerPharmacyName());
+            ps.setString(4, l.getMedicineName());
+            ps.setString(5, l.getBatchNumber());
+            ps.setDate(6, java.sql.Date.valueOf(l.getExpiryDate()));
+            ps.setInt(7, l.getTotalQuantity());
+            ps.setInt(8, l.getReservedQuantity());
+            ps.setDouble(9, l.getUnitPrice());
+            ps.setString(10, l.getNotes());
+            ps.setString(11, l.getStatus().name());
+            ps.executeUpdate();
         }
     }
 
@@ -155,29 +160,25 @@ public class InMemoryExchangeRepository implements ExchangeRepository {
 
     @Override
     public synchronized List<ExchangeListing> findAllListings() {
-        return new ArrayList<>(listings.values());
+        return listings.values().stream()
+                .sorted()
+                .toList();
     }
 
     @Override
     public synchronized List<ExchangeListing> findActiveListings() {
-        List<ExchangeListing> active = new ArrayList<>();
-        for (ExchangeListing l : listings.values()) {
-            if (l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE && l.getAvailableQuantity() > 0) {
-                active.add(l);
-            }
-        }
-        return active;
+        return listings.values().stream()
+                .filter(l -> l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE && l.getAvailableQuantity() > 0)
+                .sorted()
+                .toList();
     }
 
     @Override
     public synchronized List<ExchangeListing> findListingsByPharmacy(String pharmacyId) {
-        List<ExchangeListing> result = new ArrayList<>();
-        for (ExchangeListing l : listings.values()) {
-            if (l.getSellerPharmacyId().equalsIgnoreCase(pharmacyId)) {
-                result.add(l);
-            }
-        }
-        return result;
+        return listings.values().stream()
+                .filter(l -> l.getSellerPharmacyId().equalsIgnoreCase(pharmacyId))
+                .sorted()
+                .toList();
     }
 
     @Override
@@ -186,18 +187,13 @@ public class InMemoryExchangeRepository implements ExchangeRepository {
             return findActiveListings();
         }
         String lower = query.trim().toLowerCase();
-        List<ExchangeListing> matches = new ArrayList<>();
-        for (ExchangeListing l : listings.values()) {
-            if (l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE) {
-                boolean matchesName = l.getMedicineName() != null && l.getMedicineName().toLowerCase().contains(lower);
-                boolean matchesBatch = l.getBatchNumber() != null && l.getBatchNumber().toLowerCase().contains(lower);
-                boolean matchesSeller = l.getSellerPharmacyName() != null && l.getSellerPharmacyName().toLowerCase().contains(lower);
-                if (matchesName || matchesBatch || matchesSeller) {
-                    matches.add(l);
-                }
-            }
-        }
-        return matches;
+        return listings.values().stream()
+                .filter(l -> l.getStatus() == ExchangeListing.ListingStatus.AVAILABLE)
+                .filter(l -> (l.getMedicineName() != null && l.getMedicineName().toLowerCase().contains(lower))
+                        || (l.getBatchNumber() != null && l.getBatchNumber().toLowerCase().contains(lower))
+                        || (l.getSellerPharmacyName() != null && l.getSellerPharmacyName().toLowerCase().contains(lower)))
+                .sorted()
+                .toList();
     }
 
     // --- Request Operations ---
@@ -220,27 +216,31 @@ public class InMemoryExchangeRepository implements ExchangeRepository {
     private void persistRequestToDb(ExchangeRequest r) {
         try (Connection con = DBConnection.connectToMySql()) {
             if (con != null) {
-                String sql = """
-                    INSERT INTO exchange_request (request_id, listing_id, requester_pharmacy_id, requester_pharmacy_name, seller_pharmacy_id, medicine_name, requested_quantity, offered_price, request_message, status)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ON DUPLICATE KEY UPDATE status = VALUES(status)
-                """;
-                try (PreparedStatement ps = con.prepareStatement(sql)) {
-                    ps.setString(1, r.getRequestId());
-                    ps.setString(2, r.getListingId());
-                    ps.setString(3, r.getRequesterPharmacyId());
-                    ps.setString(4, r.getRequesterPharmacyName());
-                    ps.setString(5, r.getSellerPharmacyId());
-                    ps.setString(6, r.getMedicineName());
-                    ps.setInt(7, r.getRequestedQuantity());
-                    ps.setDouble(8, r.getOfferedPrice());
-                    ps.setString(9, r.getRequestMessage());
-                    ps.setString(10, r.getStatus().name());
-                    ps.executeUpdate();
-                }
+                upsertRequestStatement(con, r);
             }
         } catch (Exception e) {
             System.err.println("[ExchangeRepository] DB saveRequest notice: " + e.getMessage());
+        }
+    }
+
+    private void upsertRequestStatement(Connection con, ExchangeRequest r) throws SQLException {
+        String sql = """
+            INSERT INTO exchange_request (request_id, listing_id, requester_pharmacy_id, requester_pharmacy_name, seller_pharmacy_id, medicine_name, requested_quantity, offered_price, request_message, status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE status = VALUES(status)
+        """;
+        try (PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, r.getRequestId());
+            ps.setString(2, r.getListingId());
+            ps.setString(3, r.getRequesterPharmacyId());
+            ps.setString(4, r.getRequesterPharmacyName());
+            ps.setString(5, r.getSellerPharmacyId());
+            ps.setString(6, r.getMedicineName());
+            ps.setInt(7, r.getRequestedQuantity());
+            ps.setDouble(8, r.getOfferedPrice());
+            ps.setString(9, r.getRequestMessage());
+            ps.setString(10, r.getStatus().name());
+            ps.executeUpdate();
         }
     }
 
@@ -285,6 +285,53 @@ public class InMemoryExchangeRepository implements ExchangeRepository {
             }
         }
         return result;
+    }
+
+    @Override
+    public synchronized void updateListingAndRequest(ExchangeListing listing, ExchangeRequest request) {
+        if (listing != null && listing.getListingId() != null) {
+            listings.put(listing.getListingId(), listing);
+        }
+        if (request != null && request.getRequestId() != null) {
+            requests.put(request.getRequestId(), request);
+        }
+        if (listing != null && request != null) {
+            new Thread(() -> persistListingAndRequestTransaction(listing, request), "DbTxSync-Worker").start();
+        }
+    }
+
+    /**
+     * Atomically updates both exchange_listing and exchange_request in a single JDBC transaction
+     * using setAutoCommit(false), commit(), and rollback() on SQLException.
+     */
+    private void persistListingAndRequestTransaction(ExchangeListing l, ExchangeRequest r) {
+        try (Connection con = DBConnection.connectToMySql()) {
+            if (con == null) {
+                return;
+            }
+            boolean originalAutoCommit = con.getAutoCommit();
+            try {
+                con.setAutoCommit(false);
+                upsertListingStatement(con, l);
+                upsertRequestStatement(con, r);
+                con.commit();
+            } catch (SQLException txEx) {
+                System.err.printf("[ExchangeRepository] Transaction rollback (SQLState=%s, ErrorCode=%d): %s%n",
+                        txEx.getSQLState(), txEx.getErrorCode(), txEx.getMessage());
+                try {
+                    con.rollback();
+                } catch (SQLException rbEx) {
+                    System.err.println("[ExchangeRepository] Rollback notice: " + rbEx.getMessage());
+                }
+            } finally {
+                try {
+                    con.setAutoCommit(originalAutoCommit);
+                } catch (SQLException ignored) {
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("[ExchangeRepository] DB transaction notice: " + e.getMessage());
+        }
     }
 
     // --- Transfer Operations ---

@@ -10,10 +10,12 @@ import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.stage.FileChooser;
 import org.example.medistock.model.ExchangeRequest;
 import org.example.medistock.model.StockTransfer;
 import org.example.medistock.service.exchange.ExchangeService;
 
+import java.io.File;
 import java.net.URL;
 import java.util.List;
 import java.util.Optional;
@@ -312,6 +314,29 @@ public class RequestsController implements Initializable {
             showInfo("Transfer Completed", "Transfer verified successfully! Stock transfer is complete.");
         } catch (Exception e) {
             showError("Completion Error", e.getMessage());
+        }
+    }
+
+    @FXML
+    public void handleExportTransfersCsv() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export Stock Transfers Ledger to CSV");
+        chooser.setInitialFileName("medistock_stock_transfers.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+        File file = chooser.showSaveDialog(transfersTable.getScene() != null ? transfersTable.getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+
+        Pharmacy cur = getActivePharmacy();
+        try {
+            int exported = exchangeService.exportTransfersToCsv(file, cur.getId());
+            logMessage("Exported " + exported + " stock transfer(s) to CSV: " + file.getAbsolutePath());
+            showInfo("Transfers Exported", String.format("Successfully exported %d transfer record(s) to:\n%s",
+                    exported, file.getAbsolutePath()));
+        } catch (Exception e) {
+            showError("Export Error", "Could not export transfers CSV: " + e.getMessage());
         }
     }
 

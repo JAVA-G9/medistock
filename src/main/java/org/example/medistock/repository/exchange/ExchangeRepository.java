@@ -39,4 +39,10 @@ public interface ExchangeRepository {
     StockTransfer findTransferById(String transferId);
     List<StockTransfer> findAllTransfers();
     List<StockTransfer> findTransfersByPharmacy(String pharmacyId);
+
+    // Transactional paired update (atomic listing + request persistence)
+    default void updateListingAndRequest(ExchangeListing listing, ExchangeRequest request) {
+        updateListing(listing);
+        updateRequest(request);
+    }
 }
