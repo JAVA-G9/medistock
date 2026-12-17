@@ -45,12 +45,14 @@
                 </VBox>
             </HBox>
 
-            <!-- Search Toolbar Card -->
+            <!-- Search & File I/O Toolbar Card -->
             <HBox spacing="10.0" alignment="CENTER_LEFT" styleClass="action-strip">
                 <Label text="🔍 Search Medicine:" styleClass="field-label" minWidth="-Infinity"/>
                 <TextField fx:id="searchField" prefWidth="260.0" minWidth="180.0" promptText="Filter listings by name or batch..." styleClass="input-field"/>
                 <Region HBox.hgrow="ALWAYS"/>
-                <Label text="Real-time catalog filter" styleClass="text-muted" minWidth="-Infinity"/>
+                <Button text="📊 Market Summary" onAction="#handleShowMarketSummary" styleClass="btn-secondary" minWidth="-Infinity"/>
+                <Button text="📄 Export CSV" onAction="#handleExportCsv" styleClass="btn-secondary" minWidth="-Infinity"/>
+                <Button text="📥 Import CSV" onAction="#handleImportCsv" styleClass="btn-secondary" minWidth="-Infinity"/>
             </HBox>
 
             <!-- Table Card Container (Calibrated for 8 entries at 32px height + Action Buttons) -->

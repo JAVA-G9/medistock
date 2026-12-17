@@ -135,6 +135,8 @@
                             <Button onAction="#handleMarkDispatched" styleClass="btn-action-secondary" text="🚚 Mark Dispatched" minWidth="-Infinity"/>
                             <Button onAction="#handleMarkDelivered" styleClass="btn-action-primary" text="📦 Mark Delivered" minWidth="-Infinity"/>
                             <Button onAction="#handleVerifyAndComplete" styleClass="btn-action-primary" text="✔️ Verify &amp; Complete Transfer" minWidth="-Infinity"/>
+                            <Region HBox.hgrow="ALWAYS"/>
+                            <Button onAction="#handleExportTransfersCsv" styleClass="btn-secondary" text="📄 Export Transfers CSV" minWidth="-Infinity"/>
                         </HBox>
                     </VBox>
                 </Tab>
