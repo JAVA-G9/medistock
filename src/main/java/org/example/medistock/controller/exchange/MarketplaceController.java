@@ -14,9 +14,12 @@ import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
 import javafx.scene.layout.GridPane;
+import javafx.stage.FileChooser;
 import org.example.medistock.model.ExchangeListing;
 import org.example.medistock.service.exchange.ExchangeService;
+import org.example.medistock.util.CsvCodec;
 
+import java.io.File;
 import java.net.URL;
 import java.time.LocalDate;
 import java.util.List;
@@ -114,7 +117,9 @@ public class MarketplaceController implements Initializable {
             badgeFacility.setText("PHARMACY: " + cur.getName() + " (" + cur.getCity() + ")");
         }
         if (statusLabel != null) {
-            statusLabel.setText("Showing " + listings.size() + " listings in marketplace.");
+            double totalMarketValue = exchangeService.getTotalAvailableMarketValue();
+            statusLabel.setText(String.format("Showing %d listings • Available Market Value: ₹%.2f",
+                    listings.size(), totalMarketValue));
         }
     }
 
@@ -293,6 +298,82 @@ public class MarketplaceController implements Initializable {
         } catch (Exception e) {
             showError("Cancellation Denied", e.getMessage());
             logMessage("CANCEL ERROR: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    public void handleShowMarketSummary() {
+        String report = exchangeService.buildMarketplaceAnalyticsReport();
+        Alert alert = new Alert(Alert.AlertType.INFORMATION);
+        alert.setTitle("Marketplace Stream Analytics");
+        alert.setHeaderText("Surplus Catalog Breakdown & FEFO Priority");
+
+        TextArea area = new TextArea(report);
+        area.setEditable(false);
+        area.setWrapText(true);
+        area.setPrefRowCount(14);
+        area.setPrefColumnCount(54);
+        alert.getDialogPane().setContent(area);
+        alert.showAndWait();
+    }
+
+    @FXML
+    public void handleExportCsv() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Export Marketplace Listings to CSV");
+        chooser.setInitialFileName("medistock_marketplace_listings.csv");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+        File file = chooser.showSaveDialog(listingsTable.getScene() != null ? listingsTable.getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+
+        try {
+            int exportedCount = exchangeService.exportListingsToCsv(file);
+            if (statusLabel != null) {
+                statusLabel.setText("Exported " + exportedCount + " listings to " + file.getName());
+            }
+            logMessage("Exported " + exportedCount + " listings to CSV: " + file.getAbsolutePath());
+            showInfo("CSV Export Complete", String.format("Successfully exported %d listings to:\n%s", exportedCount, file.getAbsolutePath()));
+        } catch (Exception e) {
+            showError("Export Failed", "Could not write CSV file: " + e.getMessage());
+        }
+    }
+
+    @FXML
+    public void handleImportCsv() {
+        FileChooser chooser = new FileChooser();
+        chooser.setTitle("Import Surplus Listings from CSV");
+        chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("CSV Files (*.csv)", "*.csv"));
+
+        File file = chooser.showOpenDialog(listingsTable.getScene() != null ? listingsTable.getScene().getWindow() : null);
+        if (file == null) {
+            return;
+        }
+
+        Pharmacy currentPharmacy = getActivePharmacy();
+        try {
+            CsvCodec.ImportResult<ExchangeListing> result = exchangeService.importListingsFromCsv(
+                    file, currentPharmacy.getId(), currentPharmacy.getName());
+            loadListings();
+
+            StringBuilder summary = new StringBuilder();
+            summary.append(String.format("Imported %d listing(s) for %s.%n",
+                    result.getImportedCount(), currentPharmacy.getName()));
+            if (result.getErrorCount() > 0) {
+                summary.append(String.format("%nSkipped %d invalid row(s):%n", result.getErrorCount()));
+                result.getErrors().stream().limit(5).forEach(err -> summary.append(" - ").append(err).append("\n"));
+            }
+
+            if (statusLabel != null) {
+                statusLabel.setText(String.format("Imported %d listing(s) from %s (%d skipped)",
+                        result.getImportedCount(), file.getName(), result.getErrorCount()));
+            }
+            logMessage("Imported " + result.getImportedCount() + " listings from CSV: " + file.getName());
+            showInfo("CSV Import Complete", summary.toString());
+        } catch (Exception e) {
+            showError("Import Failed", "Could not read CSV file: " + e.getMessage());
         }
     }
 

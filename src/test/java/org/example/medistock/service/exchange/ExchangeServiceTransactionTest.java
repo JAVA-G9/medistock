@@ -28,7 +28,7 @@ public class ExchangeServiceTransactionTest {
 
     @BeforeEach
     public void setUp() {
-        exchangeService = new ExchangeService(new InMemoryExchangeRepository(), new EventProducer());
+        exchangeService = new ExchangeService(new InMemoryExchangeRepository(false), new EventProducer());
     }
 
     @Test

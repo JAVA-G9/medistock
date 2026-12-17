@@ -151,6 +151,12 @@ public class DashboardController {
             try {
                 ExpiryService.getInstance().fetchBatchesFromDB(activePharmacyId);
                 NotificationRepository.getInstance().findByPharmacyId(activePharmacyId);
+        // Asynchronously prewarm caches for Member 3 & Member 4 so tab clicks are 0ms instant
+        new Thread(() -> {
+            try {
+                org.example.medistock.service.exchange.ExchangeService.getInstance().ensureWorkerStarted();
+                ExpiryService.getInstance().fetchBatchesFromDB("PHARM-001");
+                NotificationRepository.getInstance().findByPharmacyId("PHARM-001");
             } catch (Exception e) {
                 System.err.println("[DashboardController] Cache prewarm error: " + e.getMessage());
             }

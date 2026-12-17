@@ -2,12 +2,14 @@ package org.example.medistock.model;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 
 /**
  * Represents a surplus medicine batch listed on the marketplace for exchange.
+ * Implements Comparable using FEFO (First-Expired, First-Out) natural ordering.
  * Owned by Member 3 (Stock Exchange & Requests).
  */
-public class ExchangeListing {
+public class ExchangeListing implements Comparable<ExchangeListing> {
 
     public enum ListingStatus {
         AVAILABLE,
@@ -192,6 +194,16 @@ public class ExchangeListing {
 
     public void setCreatedAt(LocalDateTime createdAt) {
         this.createdAt = createdAt;
+    }
+
+    @Override
+    public int compareTo(ExchangeListing other) {
+        if (other == null) {
+            return -1;
+        }
+        return Comparator.comparing(ExchangeListing::getExpiryDate, Comparator.nullsLast(Comparator.naturalOrder()))
+                .thenComparing(ExchangeListing::getListingId, Comparator.nullsLast(Comparator.naturalOrder()))
+                .compare(this, other);
     }
 
     @Override

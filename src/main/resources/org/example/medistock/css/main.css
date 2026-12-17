@@ -889,172 +889,394 @@
     -fx-border-color: #cbd5e1;
     -fx-border-radius: 4px;
 }
-
 /* ==========================================================================
-   Modern MediStock TabPanes & Segmented Switchers
+   INVENTORY & BATCH MANAGEMENT STYLES (JAVAFX 21 SAFE)
    ========================================================================== */
 
-/* Universal Focus Removal - Completely eliminates the blue focus border/ring on tab click */
-.tab-pane,
-.tab-pane:focused,
-.tab-pane *.tab-header-area,
-.tab-pane:focused *.tab-header-area,
-.tab,
-.tab:focused,
-.tab:selected:focused {
-    -fx-focus-color: transparent;
-    -fx-faint-focus-color: transparent;
-    -fx-background-insets: 0;
-}
-
-.tab .focus-indicator,
-.tab:focused .focus-indicator {
+.ms-scroll-root {
+    -fx-background-color: #EEF3F7;
+    -fx-background: #EEF3F7;
     -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-effect: null;
 }
 
-/* Base TabPane - Segmented Pill Switcher Theme */
-.tab-pane,
-.medistock-tab-pane {
-    -fx-tab-min-height: 38px;
-    -fx-tab-max-height: 42px;
+.ms-scroll-root > .viewport {
+    -fx-background-color: #EEF3F7;
 }
 
-.tab-pane .tab-header-area,
-.medistock-tab-pane .tab-header-area {
-    -fx-padding: 4 6 10 6;
+.ms-page-container {
+    -fx-background-color: #EEF3F7;
 }
 
-.tab-pane .tab-header-area .tab-header-background,
-.medistock-tab-pane .tab-header-area .tab-header-background {
-    -fx-background-color: #f1f5f9;
-    -fx-background-radius: 8px;
-    -fx-border-color: #e2e8f0;
-    -fx-border-radius: 8px;
+/* Hero Banner */
+.ms-hero-banner {
+    -fx-background-color: linear-gradient(to right, #0A5C4E, #0F766E);
+    -fx-background-radius: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.08), 12, 0, 0, 3);
 }
 
-.tab-pane .tab-header-area .headers-region,
-.medistock-tab-pane .tab-header-area .headers-region {
-    -fx-effect: null;
+.ms-hero-title {
+    -fx-font-size: 23px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #FFFFFF;
 }
 
-/* Individual Tab */
-.tab-pane .tab,
-.medistock-tab-pane .tab {
-    -fx-background-color: transparent;
-    -fx-background-insets: 0;
-    -fx-background-radius: 6px;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-padding: 8 22;
-    -fx-cursor: hand;
-}
-
-.tab-pane .tab:hover,
-.medistock-tab-pane .tab:hover {
-    -fx-background-color: rgba(15, 118, 110, 0.12);
-}
-
-.tab-pane .tab:selected,
-.medistock-tab-pane .tab:selected {
-    -fx-background-color: #0f766e;
-    -fx-background-radius: 6px;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-}
-
-.tab-pane .tab .tab-label,
-.medistock-tab-pane .tab .tab-label {
+.ms-hero-subtitle {
     -fx-font-size: 13px;
-    -fx-font-weight: 600;
-    -fx-text-fill: #475569;
+    -fx-font-weight: 400;
+    -fx-text-fill: rgba(255, 255, 255, 0.86);
 }
 
-.tab-pane .tab:hover .tab-label,
-.medistock-tab-pane .tab:hover .tab-label {
-    -fx-text-fill: #0f766e;
-}
-
-.tab-pane .tab:selected .tab-label,
-.medistock-tab-pane .tab:selected .tab-label {
-    -fx-text-fill: #ffffff;
-    -fx-font-weight: bold;
-}
-
-.tab-pane:top *.tab-content-area,
-.medistock-tab-pane:top *.tab-content-area {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 6 0 0 0;
-}
-
-/* Sub-TabPane - Segmented Pill Switcher (for Requests & Transfers inside cards) */
-.sub-tab-pane {
-    -fx-tab-min-height: 36px;
-    -fx-tab-max-height: 38px;
-}
-
-.sub-tab-pane .tab-header-area {
-    -fx-padding: 4 6 8 6;
-}
-
-.sub-tab-pane .tab-header-area .tab-header-background {
-    -fx-background-color: #f1f5f9;
-    -fx-background-radius: 8px;
-    -fx-border-color: #e2e8f0;
-    -fx-border-radius: 8px;
-}
-
-.sub-tab-pane .tab {
-    -fx-background-color: transparent;
+.ms-hero-badge {
+    -fx-background-color: #A7F3D0;
+    -fx-text-fill: #064E3B;
+    -fx-font-size: 11px;
+    -fx-font-weight: 700;
+    -fx-padding: 5px 12px;
     -fx-background-radius: 6px;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-    -fx-padding: 6 18;
-    -fx-cursor: hand;
 }
 
-.sub-tab-pane .tab:hover {
-    -fx-background-color: rgba(15, 118, 110, 0.12);
-}
-
-.sub-tab-pane .tab:selected {
-    -fx-background-color: #0f766e;
-    -fx-background-radius: 6px;
-    -fx-border-color: transparent;
-    -fx-border-width: 0;
-}
-
-.sub-tab-pane .tab .tab-label {
-    -fx-font-size: 13px;
-    -fx-font-weight: 600;
-    -fx-text-fill: #475569;
-}
-
-.sub-tab-pane .tab:hover .tab-label {
-    -fx-text-fill: #0f766e;
-}
-
-.sub-tab-pane .tab:selected .tab-label {
-    -fx-text-fill: #ffffff;
-    -fx-font-weight: bold;
-}
-
-.sub-tab-pane:top *.tab-content-area {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 6 0 0 0;
-}
-.exchange-tab-content {
-    -fx-padding: 8 12 10 12;
-    -fx-spacing: 8;
-}
-
-.btn-compact {
+.ms-hero-meta {
     -fx-font-size: 11.5px;
-    -fx-padding: 5 12;
-    -fx-font-weight: bold;
-    -fx-background-radius: 6;
+    -fx-font-weight: 500;
+    -fx-text-fill: rgba(255, 255, 255, 0.85);
+}
+
+/* 4-Column KPI Row */
+.ms-kpi-row {
+    -fx-background-color: transparent;
+}
+
+.ms-kpi-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10px;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.04), 8, 0, 0, 2);
+}
+
+.ms-kpi-teal {
+    -fx-border-top-color: #0D9488;
+    -fx-border-top-width: 3px;
+}
+
+.ms-kpi-amber {
+    -fx-border-top-color: #EAB308;
+    -fx-border-top-width: 3px;
+}
+
+.ms-kpi-blue {
+    -fx-border-top-color: #0284C7;
+    -fx-border-top-width: 3px;
+}
+
+.ms-kpi-purple {
+    -fx-border-top-color: #7C3AED;
+    -fx-border-top-width: 3px;
+}
+
+.ms-kpi-label {
+    -fx-font-size: 10.5px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #64748B;
+}
+
+.ms-kpi-value {
+    -fx-font-size: 24px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #0F172A;
+}
+
+.ms-kpi-caption {
+    -fx-font-size: 11.5px;
+    -fx-text-fill: #475569;
+}
+
+/* Quick Actions Strip & Buttons */
+.ms-action-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10px;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.04), 8, 0, 0, 2);
+}
+
+.ms-action-bar-label {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #0F172A;
+    -fx-padding: 0 4px 0 0;
+}
+
+.ms-btn-primary {
+    -fx-background-color: #0E7C68;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-padding: 8px 16px;
+    -fx-background-radius: 7px;
     -fx-cursor: hand;
+}
+
+.ms-btn-primary:hover {
+    -fx-background-color: #096353;
+}
+
+.ms-btn-primary:pressed {
+    -fx-background-color: #0A5C4E;
+}
+
+.ms-btn-secondary {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #0F172A;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-padding: 8px 14px;
+    -fx-background-radius: 7px;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1px;
+    -fx-border-radius: 7px;
+    -fx-cursor: hand;
+}
+
+.ms-btn-secondary:hover {
+    -fx-background-color: #F7FAFC;
+    -fx-border-color: #94A3B8;
+}
+
+.ms-btn-ghost {
+    -fx-background-color: transparent;
+    -fx-text-fill: #475569;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-padding: 8px 12px;
+    -fx-background-radius: 7px;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 7px;
+    -fx-cursor: hand;
+}
+
+.ms-btn-ghost:hover {
+    -fx-background-color: #F7FAFC;
+    -fx-text-fill: #0F172A;
+}
+
+.ms-btn-danger {
+    -fx-background-color: #FEF2F2;
+    -fx-text-fill: #DC2626;
+    -fx-font-size: 12.5px;
+    -fx-font-weight: 600;
+    -fx-padding: 8px 15px;
+    -fx-background-radius: 7px;
+    -fx-border-color: #FECACA;
+    -fx-border-width: 1px;
+    -fx-border-radius: 7px;
+    -fx-cursor: hand;
+}
+
+.ms-btn-danger:hover {
+    -fx-background-color: #DC2626;
+    -fx-text-fill: #FFFFFF;
+    -fx-border-color: #DC2626;
+}
+
+/* Section Cards & Table Styling */
+.ms-card {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 12px;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.04), 10, 0, 0, 2);
+}
+
+.ms-card-title {
+    -fx-font-size: 15px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #0F172A;
+}
+
+.ms-card-hint {
+    -fx-font-size: 12px;
+    -fx-font-weight: 400;
+    -fx-text-fill: #64748B;
+}
+
+.ms-card-subtitle {
+    -fx-font-size: 12.5px;
+    -fx-text-fill: #475569;
+}
+
+.ms-table {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-table-cell-border-color: #E2E8F0;
+    -fx-padding: 0;
+}
+
+.ms-table .column-header-background {
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: transparent transparent #DCE4EC transparent;
+    -fx-border-width: 0 0 1px 0;
+    -fx-background-radius: 8px 8px 0 0;
+}
+
+.ms-table .column-header,
+.ms-table .filler {
+    -fx-background-color: transparent;
+    -fx-size: 38px;
+}
+
+.ms-table .column-header .label {
+    -fx-text-fill: #1E293B;
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-alignment: CENTER_LEFT;
+}
+
+.ms-table .table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-cell-size: 38px;
+    -fx-border-color: transparent transparent #EEF2F6 transparent;
+}
+
+.ms-table .table-row-cell:odd {
+    -fx-background-color: #FAFBFD;
+}
+
+.ms-table .table-row-cell:hover {
+    -fx-background-color: #F0FDF9;
+}
+
+.ms-table .table-row-cell:selected {
+    -fx-background-color: #CCFBF1;
+    -fx-text-fill: #0F172A;
+}
+
+.ms-table .table-cell {
+    -fx-text-fill: #334155;
+    -fx-font-size: 12.5px;
+    -fx-alignment: CENTER_LEFT;
+    -fx-padding: 0 10px;
+}
+
+.ms-empty-state {
+    -fx-text-fill: #64748B;
+    -fx-font-size: 13px;
+    -fx-padding: 20px;
+}
+
+/* Accordion & Titled Panes */
+.ms-accordion {
+    -fx-background-color: transparent;
+}
+
+.ms-titled-pane {
+    -fx-background-color: transparent;
+    -fx-padding: 0 0 10px 0;
+}
+
+.ms-titled-pane > .title {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 10px;
+    -fx-border-color: #DCE4EC;
+    -fx-border-width: 1px;
+    -fx-border-radius: 10px;
+    -fx-padding: 13px 18px;
+    -fx-cursor: hand;
+}
+
+.ms-titled-pane:expanded > .title {
+    -fx-background-color: #F8FAFC;
+    -fx-background-radius: 10px 10px 0 0;
+    -fx-border-radius: 10px 10px 0 0;
+    -fx-border-color: #DCE4EC #DCE4EC #E2E8F0 #DCE4EC;
+}
+
+.ms-titled-pane > .title > .text {
+    -fx-fill: #0F172A;
+    -fx-font-size: 14px;
+    -fx-font-weight: 700;
+}
+
+.ms-titled-pane > .title > .arrow-button .arrow {
+    -fx-background-color: #0E7C68;
+}
+
+.ms-titled-pane > *.content {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 0 0 10px 10px;
+    -fx-border-color: transparent #DCE4EC #DCE4EC #DCE4EC;
+    -fx-border-width: 0 1px 1px 1px;
+    -fx-border-radius: 0 0 10px 10px;
+    -fx-padding: 0;
+}
+
+.ms-pane-body {
+    -fx-background-color: #FFFFFF;
+}
+
+.ms-pane-heading {
+    -fx-font-size: 14.5px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #0F172A;
+}
+
+/* Form Controls */
+.ms-field-label {
+    -fx-font-size: 12px;
+    -fx-font-weight: 600;
+    -fx-text-fill: #334155;
+}
+
+.ms-input,
+.ms-combo,
+.ms-datepicker,
+.ms-textarea {
+    -fx-background-color: #FFFFFF;
+    -fx-text-fill: #0F172A;
+    -fx-prompt-text-fill: #94A3B8;
+    -fx-font-size: 13px;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1px;
+    -fx-border-radius: 7px;
+    -fx-background-radius: 7px;
+}
+
+.ms-input,
+.ms-combo,
+.ms-datepicker {
+    -fx-min-height: 36px;
+    -fx-pref-height: 36px;
+}
+
+.ms-input {
+    -fx-padding: 6px 11px;
+}
+
+.ms-textarea {
+    -fx-padding: 8px 11px;
+}
+
+.ms-input:focused,
+.ms-combo:focused,
+.ms-datepicker:focused,
+.ms-textarea:focused {
+    -fx-border-color: #0E7C68;
+    -fx-effect: dropshadow(gaussian, rgba(14, 124, 104, 0.16), 6, 0, 0, 0);
+}
+
+.ms-combo .arrow-button,
+.ms-datepicker .arrow-button {
+    -fx-background-color: transparent;
+}
+
+.ms-combo .arrow,
+.ms-datepicker .arrow {
+    -fx-background-color: #64748B;
 }
