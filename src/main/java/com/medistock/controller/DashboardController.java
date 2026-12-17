@@ -145,18 +145,13 @@ public class DashboardController {
             EventConsumer.getInstance().start();
         }
 
-        // Asynchronously prewarm caches for the active pharmacy's Expiry & Notifications so clicks are 0ms instant
+        // Asynchronously prewarm caches for Member 3 & Member 4 using the active pharmacy so tab clicks are 0ms instant
         String activePharmacyId = SessionContext.getCurrentPharmacyId("PHARM-001");
         new Thread(() -> {
             try {
+                org.example.medistock.service.exchange.ExchangeService.getInstance().ensureWorkerStarted();
                 ExpiryService.getInstance().fetchBatchesFromDB(activePharmacyId);
                 NotificationRepository.getInstance().findByPharmacyId(activePharmacyId);
-        // Asynchronously prewarm caches for Member 3 & Member 4 so tab clicks are 0ms instant
-        new Thread(() -> {
-            try {
-                org.example.medistock.service.exchange.ExchangeService.getInstance().ensureWorkerStarted();
-                ExpiryService.getInstance().fetchBatchesFromDB("PHARM-001");
-                NotificationRepository.getInstance().findByPharmacyId("PHARM-001");
             } catch (Exception e) {
                 System.err.println("[DashboardController] Cache prewarm error: " + e.getMessage());
             }
