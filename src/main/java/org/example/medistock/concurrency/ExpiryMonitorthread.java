@@ -1,6 +1,5 @@
 package org.example.medistock.concurrency;
 
-import com.medistock.model.Pharmacy;
 import com.medistock.util.SessionContext;
 import javafx.application.Platform;
 import org.example.medistock.model.ExpiryRecord;
@@ -53,6 +52,12 @@ public class ExpiryMonitorthread extends Thread {
         return instance;
     }
 
+    public static synchronized void stopIfStarted() {
+        if (instance != null) {
+            instance.stopMonitoring();
+        }
+    }
+
     public synchronized void startMonitoring() {
         if (running && isAlive()) {
             return;
@@ -96,16 +101,18 @@ public class ExpiryMonitorthread extends Thread {
             try {
                 lastScanTime.set(System.currentTimeMillis());
 
-                // Run sweep through ExpiryService first using the active session pharmacy
-                String activePharmacyId = resolveActivePharmacyId();
-                List<ExpiryRecord> urgentRecords = ExpiryService.getInstance().checkAndProcessExpiries(activePharmacyId);
+                // Run sweep through ExpiryService only when a pharmacy session is active
+                String activePharmacyId = SessionContext.getCurrentPharmacyId();
+                List<ExpiryRecord> urgentRecords = activePharmacyId != null
+                        ? ExpiryService.getInstance().checkAndProcessExpiries(activePharmacyId)
+                        : List.of();
 
                 // Increment ONLY after successful sweep execution
                 int cycle = scanCycle.incrementAndGet();
                 flaggedCount.set(urgentRecords != null ? urgentRecords.size() : 0);
 
-                System.out.printf("[EXPIRY-DAEMON] Cycle #%d: Sweep successfully completed. Flagged %d at-risk/expired batches.%n",
-                        cycle, flaggedCount.get());
+                System.out.printf("[EXPIRY-DAEMON] Cycle #%d: Sweep successfully completed%s. Flagged %d at-risk/expired batches.%n",
+                        cycle, activePharmacyId != null ? " for " + activePharmacyId : " (no active session)", flaggedCount.get());
 
                 // Notify UI listeners safely
                 for (ScanListener listener : listeners) {
@@ -139,14 +146,6 @@ public class ExpiryMonitorthread extends Thread {
 
         System.out.printf("[EXPIRY-DAEMON] [%s] Daemon thread stopped. Final cycle count: %d%n",
                 getName(), scanCycle.get());
-    }
-
-    private String resolveActivePharmacyId() {
-        Pharmacy current = SessionContext.getCurrentPharmacy();
-        if (current != null && current.getId() != null && !current.getId().isBlank()) {
-            return current.getId();
-        }
-        return "PHARM-001";
     }
 
     public int getScanCycle() {

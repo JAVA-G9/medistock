@@ -3,6 +3,10 @@ package com.medistock.concurrency;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import org.example.medistock.concurrency.EventConsumer;
+import org.example.medistock.concurrency.ExpiryMonitorthread;
+import org.example.medistock.concurrency.NotificationWorker;
+import org.example.medistock.util.DBConnection;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -292,6 +296,9 @@ public class ThreadManager {
     public void shutdownAll() {
         ThreadLogger.log("Shutting down all MediStock background threads...");
         stopDaemonExpiryMonitor();
+        EventConsumer.stopIfStarted();
+        NotificationWorker.stopIfStarted();
+        ExpiryMonitorthread.stopIfStarted();
         cleanupDemoThreads();
         for (Thread t : trackedThreads.keySet()) {
             if (t.isAlive()) {
@@ -299,6 +306,7 @@ public class ThreadManager {
             }
         }
         trackedThreads.clear();
+        DBConnection.shutdownPool();
         ThreadLogger.log("ThreadManager shutdown complete.");
     }
 }

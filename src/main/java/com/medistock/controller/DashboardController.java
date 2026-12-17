@@ -28,6 +28,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
 
+import org.example.medistock.concurrency.EventConsumer;
 import org.example.medistock.controller.expiry.ExpiryController;
 import org.example.medistock.controller.notifications.NotificationsController;
 import org.example.medistock.service.expiry.ExpiryService;
@@ -139,6 +140,17 @@ public class DashboardController {
         setupLiveLogTable();
         refreshKpiMetrics();
 
+        // Ensure EventConsumer is running immediately so Marketplace/Request events are processed in real time
+        if (!EventConsumer.getInstance().isRunning()) {
+            EventConsumer.getInstance().start();
+        }
+
+        // Asynchronously prewarm caches for the active pharmacy's Expiry & Notifications so clicks are 0ms instant
+        String activePharmacyId = SessionContext.getCurrentPharmacyId("PHARM-001");
+        new Thread(() -> {
+            try {
+                ExpiryService.getInstance().fetchBatchesFromDB(activePharmacyId);
+                NotificationRepository.getInstance().findByPharmacyId(activePharmacyId);
         // Asynchronously prewarm caches for Member 3 & Member 4 so tab clicks are 0ms instant
         new Thread(() -> {
             try {
@@ -295,7 +307,7 @@ public class DashboardController {
         // Dynamic transactional and alert views must always be freshly loaded to show live data
         if (AppConfig.MARKETPLACE_VIEW.equals(fxmlPath) || AppConfig.REQUESTS_VIEW.equals(fxmlPath)
                 || AppConfig.INVENTORY_VIEW.equals(fxmlPath) || AppConfig.NOTIFICATIONS_VIEW.equals(fxmlPath)
-                || AppConfig.EXPIRY_VIEW.equals(fxmlPath)) {
+                || AppConfig.EXPIRY_VIEW.equals(fxmlPath) || AppConfig.REPORTS_VIEW.equals(fxmlPath)) {
             loadSubView(fxmlPath);
             highlightActiveNavButton(navButton);
             return;
@@ -329,6 +341,7 @@ public class DashboardController {
         if (metricScheduler != null) {
             metricScheduler.shutdownNow();
         }
+        ExpiryService.getInstance().invalidateCache();
         SessionContext.clearSession();
         NavigationManager.switchScene(event, AppConfig.LOGIN_VIEW);
     }
@@ -383,7 +396,7 @@ public class DashboardController {
         Button[] buttons = {
                 btnNavDashboard, btnNavProfile, btnNavThreadMonitor,
                 btnNavInventory, btnNavMarketplace, btnNavRequests,
-                btnNavExpiry, btnNavNotifications
+                btnNavExpiry, btnNavNotifications, btnNavReports
         };
         for (Button b : buttons) {
             if (b != null) {

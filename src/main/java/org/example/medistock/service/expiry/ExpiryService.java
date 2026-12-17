@@ -189,7 +189,7 @@ public class ExpiryService {
             initDatabase();
         }
     }
-
+    /* singleton design pattern*/
     public static synchronized ExpiryService getInstance() {
         if (instance == null) {
             instance = new ExpiryService();
@@ -453,7 +453,7 @@ public class ExpiryService {
                     SELECT mb.*, m.medicine_name AS parent_med_name, m.generic_name, m.category, m.strength, m.dosage_form
                     FROM medicine_batch mb
                     LEFT JOIN medicine m ON mb.medicine_id = m.medicine_id
-                    WHERE mb.pharmacy_id = ? OR mb.pharmacy_id = 'ALL'
+                    WHERE mb.pharmacy_id = ?
                     ORDER BY mb.expiry_date ASC
                 """;
                 try (PreparedStatement ps = con.prepareStatement(sql)) {
@@ -463,9 +463,6 @@ public class ExpiryService {
                             list.add(mapResultSetToBatch(rs));
                         }
                     }
-                }
-                if (list.isEmpty() && !"PHARM-001".equals(normalizedPharmacyId)) {
-                    return fetchBatchesFromDB("PHARM-001", forceRefresh);
                 }
                 dbCache.clear();
                 dbCache.addAll(list);
@@ -477,7 +474,9 @@ public class ExpiryService {
             System.err.println("[ExpiryService] TiDB fetch failed for '" + normalizedPharmacyId + "', using cached data: " + e.getMessage());
         }
 
-        return new ArrayList<>(dbCache);
+        return dbCache.stream()
+                .filter(b -> b != null && normalizedPharmacyId.equalsIgnoreCase(b.getPharmacyId()))
+                .collect(Collectors.toCollection(ArrayList::new));
     }
 
     /**
@@ -692,7 +691,7 @@ public class ExpiryService {
         String normalized = requireNonBlank(batchNumber, "batchNumber");
         boolean removedFromCache = dbCache.removeIf(
                 b -> b.getBatchNumber() != null && b.getBatchNumber().equalsIgnoreCase(normalized));
-        notifiedBatchKeys.removeIf(key -> key.startsWith(normalized + ":"));
+        notifiedBatchKeys.removeIf(key -> key.contains(":" + normalized + ":"));
 
         int rowsDeleted = 0;
         try (Connection con = DBConnection.connectToMySql()) {
@@ -782,12 +781,13 @@ public class ExpiryService {
     }
 
     private void triggerNotificationIfNew(ExpiryRecord record) {
-        String key = record.getBatchNumber() + ":" + record.getStatus();
+        String key = record.getPharmacyId() + ":" + record.getBatchNumber() + ":" + record.getStatus();
         if (notifiedBatchKeys.add(key)) {
             String title;
             String message;
             Notification.Priority priority;
             Notification.NotificationType type;
+
 
             if (record.getStatus() == ExpiryRecord.ExpiryStatus.EXPIRED) {
                 title = "EXPIRED BATCH: " + record.getMedicineName();
@@ -828,7 +828,17 @@ public class ExpiryService {
      * Instantaneous memory-only read without touching network or DB.
      */
     public List<ExpiryRecord> getCachedExpiryRecordsOnly(String pharmacyId) {
-        return mapAndSortRecords(dbCache, DEFAULT_CLASSIFIER, r -> true);
+        if (pharmacyId == null || pharmacyId.isBlank()) {
+            return new ArrayList<>();
+        }
+        String normalized = pharmacyId.trim();
+        if (cachedPharmacyId != null && !Objects.equals(cachedPharmacyId, normalized)) {
+            return new ArrayList<>();
+        }
+        List<MedicineBatch> matching = dbCache.stream()
+                .filter(b -> b != null && normalized.equalsIgnoreCase(b.getPharmacyId()))
+                .toList();
+        return mapAndSortRecords(matching, DEFAULT_CLASSIFIER, r -> true);
     }
 
     public List<ExpiryRecord> filterCachedRecords(String pharmacyId, String query, String statusFilter) {

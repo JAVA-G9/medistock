@@ -34,6 +34,12 @@ public class NotificationWorker implements Runnable {
         return instance;
     }
 
+    public static synchronized void stopIfStarted() {
+        if (instance != null) {
+            instance.stop();
+        }
+    }
+
     public synchronized void start() {
         if (running) return;
         running = true;
@@ -51,10 +57,11 @@ public class NotificationWorker implements Runnable {
         }
     }
 
-    public void enqueueNotification(Notification notification) {
+    public boolean enqueueNotification(Notification notification) {
         if (notification != null) {
-            dispatchQueue.offer(notification);
+            return dispatchQueue.offer(notification);
         }
+        return false;
     }
 
     @Override
@@ -63,7 +70,7 @@ public class NotificationWorker implements Runnable {
             try {
                 Notification n = dispatchQueue.take();
                 if (repository != null) {
-                    repository.save(n);
+                    repository.persistToDatabase(n);
                 }
             } catch (InterruptedException e) {
                 break;

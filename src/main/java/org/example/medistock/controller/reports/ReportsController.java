@@ -1,5 +1,6 @@
 package org.example.medistock.controller.reports;
 
+import com.medistock.util.SessionContext;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
@@ -66,7 +67,10 @@ public class ReportsController implements Initializable {
 
     private final ObservableList<RiskRow> riskList = FXCollections.observableArrayList();
     private final ObservableList<ThreadRow> threadList = FXCollections.observableArrayList();
-    private final String currentPharmacyId = "PHARM-001";
+
+    private String getCurrentPharmacyId() {
+        return SessionContext.getCurrentPharmacyId("PHARM-001");
+    }
 
     public static class RiskRow {
         private final String category;
@@ -139,9 +143,30 @@ public class ReportsController implements Initializable {
     }
 
     public void refreshReport() {
-        ReportsService.InventoryHealthReport report = reportsService.generateReport(currentPharmacyId);
+        String pharmacyId = getCurrentPharmacyId();
+        applyReportToUi(
+                reportsService.generateReport(pharmacyId),
+                buildRiskRows(expiryService.getAllExpiryRecords(pharmacyId))
+        );
+    }
 
-        // KPI updates
+    /**
+     * Runs the DB-heavy report generation on a background thread,
+     * then pushes UI updates to the JavaFX thread via Platform.runLater.
+     * Prevents UI freeze when navigating to this view.
+     */
+    public void refreshReportAsync() {
+        String pharmacyId = getCurrentPharmacyId();
+        Thread worker = new Thread(() -> {
+            ReportsService.InventoryHealthReport report = reportsService.generateReport(pharmacyId);
+            List<RiskRow> computedRisk = buildRiskRows(expiryService.getAllExpiryRecords(pharmacyId));
+            Platform.runLater(() -> applyReportToUi(report, computedRisk));
+        }, "ReportsController-LoadAsync");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    private void applyReportToUi(ReportsService.InventoryHealthReport report, List<RiskRow> computedRisk) {
         if (lblHealthScore != null) lblHealthScore.setText(String.format("%.1f%%", report.healthScorePercent));
         if (lblTotalBatches != null) lblTotalBatches.setText(String.valueOf(report.totalBatches));
         if (lblTotalUnits != null) lblTotalUnits.setText(String.format("%d total stock units", report.totalUnits));
@@ -151,7 +176,6 @@ public class ReportsController implements Initializable {
             lblAtRiskBatches.setText(String.format("%d batches requiring action", atRiskCount));
         }
 
-        // Event Queue Progress Bar
         int size = eventQueue.size();
         int capacity = eventQueue.getCapacity();
         double ratio = capacity > 0 ? (double) size / capacity : 0.0;
@@ -159,104 +183,43 @@ public class ReportsController implements Initializable {
         if (queueProgressBar != null) queueProgressBar.setProgress(ratio);
         if (lblQueuePercent != null) lblQueuePercent.setText(String.format("%.1f%% buffer load", ratio * 100));
         if (lblEventsProcessed != null) lblEventsProcessed.setText("Total Events Consumed: " + eventConsumer.getProcessedCount());
-
         if (btnToggleDaemon != null) {
             btnToggleDaemon.setText(expiryMonitor.isMonitoring() ? "⏸ Pause Daemon" : "▶ Resume Daemon");
         }
 
-        populateRiskTable();
+        riskList.setAll(computedRisk);
         populateThreadTable();
     }
 
-    /**
-     * Runs the DB-heavy report generation on a background thread,
-     * then pushes UI updates to the JavaFX thread via Platform.runLater.
-     * Prevents UI freeze when navigating to this view.
-     */
-    public void refreshReportAsync() {
-        Thread worker = new Thread(() -> {
-            ReportsService.InventoryHealthReport report = reportsService.generateReport(currentPharmacyId);
-            List<ExpiryRecord> records = expiryService.getAllExpiryRecords(currentPharmacyId);
-
-            // Compute risk table data off-thread
-            int expBatches = 0, expUnits = 0; double expVal = 0;
-            int critBatches = 0, critUnits = 0; double critVal = 0;
-            int nearBatches = 0, nearUnits = 0; double nearVal = 0;
-            int attBatches = 0, attUnits = 0; double attVal = 0;
-            int safeBatches = 0, safeUnits = 0; double safeVal = 0;
-            for (ExpiryRecord r : records) {
-                switch (r.getStatus()) {
-                    case EXPIRED -> { expBatches++; expUnits += r.getQuantity(); expVal += r.getTotalValue(); }
-                    case CRITICAL -> { critBatches++; critUnits += r.getQuantity(); critVal += r.getTotalValue(); }
-                    case EXPIRING_SOON -> { nearBatches++; nearUnits += r.getQuantity(); nearVal += r.getTotalValue(); }
-                    case ATTENTION -> { attBatches++; attUnits += r.getQuantity(); attVal += r.getTotalValue(); }
-                    case SAFE -> { safeBatches++; safeUnits += r.getQuantity(); safeVal += r.getTotalValue(); }
-                }
-            }
-            final List<RiskRow> computedRisk = List.of(
-                new RiskRow("EXPIRED (Past Date)", expBatches, expUnits, expVal, "Quarantine immediately; prohibit dispensing; initiate safe disposal"),
-                new RiskRow("CRITICAL (<= 15 Days)", critBatches, critUnits, critVal, "Urgent surplus listing on marketplace with maximum discount; prioritize dispensing"),
-                new RiskRow("NEAR-EXPIRY (<= 30 Days)", nearBatches, nearUnits, nearVal, "Publish to inter-pharmacy exchange; rotate stock to front shelves"),
-                new RiskRow("ATTENTION (<= 60 Days)", attBatches, attUnits, attVal, "Monitor consumption rate; evaluate upcoming bulk prescription demands"),
-                new RiskRow("SAFE (> 60 Days)", safeBatches, safeUnits, safeVal, "Optimal condition; normal standard storage & routine monitoring")
-            );
-
-            Platform.runLater(() -> {
-                // KPIs
-                if (lblHealthScore != null) lblHealthScore.setText(String.format("%.1f%%", report.healthScorePercent));
-                if (lblTotalBatches != null) lblTotalBatches.setText(String.valueOf(report.totalBatches));
-                if (lblTotalUnits != null) lblTotalUnits.setText(String.format("%d total stock units", report.totalUnits));
-                if (lblAtRiskValue != null) lblAtRiskValue.setText(String.format("$%.2f", report.atRiskValue));
-                if (lblAtRiskBatches != null) {
-                    int atRiskCount = report.expiredCount + report.criticalCount + report.nearExpiryCount;
-                    lblAtRiskBatches.setText(String.format("%d batches requiring action", atRiskCount));
-                }
-                // Event queue (fast, no DB)
-                int size = eventQueue.size();
-                int capacity = eventQueue.getCapacity();
-                double ratio = capacity > 0 ? (double) size / capacity : 0.0;
-                if (lblQueueLoad != null) lblQueueLoad.setText(String.format("%d / %d", size, capacity));
-                if (queueProgressBar != null) queueProgressBar.setProgress(ratio);
-                if (lblQueuePercent != null) lblQueuePercent.setText(String.format("%.1f%% buffer load", ratio * 100));
-                if (lblEventsProcessed != null) lblEventsProcessed.setText("Total Events Consumed: " + eventConsumer.getProcessedCount());
-                if (btnToggleDaemon != null) {
-                    btnToggleDaemon.setText(expiryMonitor.isMonitoring() ? "⏸ Pause Daemon" : "▶ Resume Daemon");
-                }
-                // Tables
-                riskList.setAll(computedRisk);
-                populateThreadTable();
-            });
-        }, "ReportsController-LoadAsync");
-        worker.setDaemon(true);
-        worker.start();
-    }
-
-    private void populateRiskTable() {
-        List<ExpiryRecord> records = expiryService.getAllExpiryRecords(currentPharmacyId);
-
-        int expBatches = 0, expUnits = 0; double expVal = 0;
-        int critBatches = 0, critUnits = 0; double critVal = 0;
-        int nearBatches = 0, nearUnits = 0; double nearVal = 0;
-        int attBatches = 0, attUnits = 0; double attVal = 0;
-        int safeBatches = 0, safeUnits = 0; double safeVal = 0;
-
+    private List<RiskRow> buildRiskRows(List<ExpiryRecord> records) {
+        Map<ExpiryRecord.ExpiryStatus, int[]> counts = new EnumMap<>(ExpiryRecord.ExpiryStatus.class);
+        Map<ExpiryRecord.ExpiryStatus, Double> values = new EnumMap<>(ExpiryRecord.ExpiryStatus.class);
+        for (ExpiryRecord.ExpiryStatus s : ExpiryRecord.ExpiryStatus.values()) {
+            counts.put(s, new int[2]);
+            values.put(s, 0.0);
+        }
         for (ExpiryRecord r : records) {
-            switch (r.getStatus()) {
-                case EXPIRED -> { expBatches++; expUnits += r.getQuantity(); expVal += r.getTotalValue(); }
-                case CRITICAL -> { critBatches++; critUnits += r.getQuantity(); critVal += r.getTotalValue(); }
-                case EXPIRING_SOON -> { nearBatches++; nearUnits += r.getQuantity(); nearVal += r.getTotalValue(); }
-                case ATTENTION -> { attBatches++; attUnits += r.getQuantity(); attVal += r.getTotalValue(); }
-                case SAFE -> { safeBatches++; safeUnits += r.getQuantity(); safeVal += r.getTotalValue(); }
+            ExpiryRecord.ExpiryStatus s = r.getStatus();
+            if (s != null) {
+                counts.get(s)[0]++;
+                counts.get(s)[1] += r.getQuantity();
+                values.put(s, values.get(s) + r.getTotalValue());
             }
         }
+        return List.of(
+                riskRow("EXPIRED (Past Date)", ExpiryRecord.ExpiryStatus.EXPIRED, counts, values, "Quarantine immediately; prohibit dispensing; initiate safe disposal"),
+                riskRow("CRITICAL (<= 15 Days)", ExpiryRecord.ExpiryStatus.CRITICAL, counts, values, "Urgent surplus listing on marketplace with maximum discount; prioritize dispensing"),
+                riskRow("NEAR-EXPIRY (<= 30 Days)", ExpiryRecord.ExpiryStatus.EXPIRING_SOON, counts, values, "Publish to inter-pharmacy exchange; rotate stock to front shelves"),
+                riskRow("ATTENTION (<= 60 Days)", ExpiryRecord.ExpiryStatus.ATTENTION, counts, values, "Monitor consumption rate; evaluate upcoming bulk prescription demands"),
+                riskRow("SAFE (> 60 Days)", ExpiryRecord.ExpiryStatus.SAFE, counts, values, "Optimal condition; normal standard storage & routine monitoring")
+        );
+    }
 
-        riskList.setAll(List.of(
-                new RiskRow("EXPIRED (Past Date)", expBatches, expUnits, expVal, "Quarantine immediately; prohibit dispensing; initiate safe disposal"),
-                new RiskRow("CRITICAL (<= 15 Days)", critBatches, critUnits, critVal, "Urgent surplus listing on marketplace with maximum discount; prioritize dispensing"),
-                new RiskRow("NEAR-EXPIRY (<= 30 Days)", nearBatches, nearUnits, nearVal, "Publish to inter-pharmacy exchange; rotate stock to front shelves"),
-                new RiskRow("ATTENTION (<= 60 Days)", attBatches, attUnits, attVal, "Monitor consumption rate; evaluate upcoming bulk prescription demands"),
-                new RiskRow("SAFE (> 60 Days)", safeBatches, safeUnits, safeVal, "Optimal condition; normal standard storage & routine monitoring")
-        ));
+    private RiskRow riskRow(String label, ExpiryRecord.ExpiryStatus status,
+                            Map<ExpiryRecord.ExpiryStatus, int[]> counts,
+                            Map<ExpiryRecord.ExpiryStatus, Double> values, String action) {
+        int[] c = counts.get(status);
+        return new RiskRow(label, c[0], c[1], values.get(status), action);
     }
 
     private void populateThreadTable() {
@@ -307,12 +270,14 @@ public class ReportsController implements Initializable {
 
     @FXML
     private void handleProduceEvent(ActionEvent event) {
+        String pharmacyId = getCurrentPharmacyId();
+        String sourcePharmacyId = "PHARM-001".equalsIgnoreCase(pharmacyId) ? "PHARM-002" : "PHARM-001";
         String id = "EVT-MANUAL-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         AppEvent evt = new AppEvent(
                 id,
                 AppEvent.EventType.LISTING_CREATED,
-                "PHARM-002",
-                currentPharmacyId,
+                sourcePharmacyId,
+                pharmacyId,
                 "LST-SIM-" + System.currentTimeMillis() % 1000,
                 "Partner facility published surplus listing: 50 units of Paracetamol (Simulated Producer Event)"
         );

@@ -1,5 +1,9 @@
 package org.example.medistock.controller.inventory;
 
+import com.medistock.util.SessionContext;
+import org.example.medistock.service.expiry.ExpiryService;
+import org.example.medistock.util.DBConnection;
+import java.util.concurrent.CountDownLatch;
 
 import javafx.stage.FileChooser;
 
@@ -692,6 +696,8 @@ public class inventoryController {
             pst.setDate(3, java.sql.Date.valueOf(manufacturingDate.getValue()));
             pst.setDate(4, java.sql.Date.valueOf(expiryDate.getValue()));
 
+                    ExpiryService.getInstance().invalidateCache();
+                    loadInventoryTable();
             pst.setInt(5, received);
             pst.setDouble(6, purchase);
             pst.setString(7, pharmacyId.getText().trim());
@@ -866,6 +872,8 @@ public class inventoryController {
 
                 showMessage("Batch updated successfully.");
 
+                    ExpiryService.getInstance().invalidateCache();
+                    loadInventoryTable();
                 fetchedBatchId = -1;
                 loadInventoryTable();
 
@@ -903,6 +911,8 @@ public class inventoryController {
 
             if (count > 0) {
 
+                    ExpiryService.getInstance().invalidateCache();
+                    loadInventoryTable();
                 showMessage("Batch deleted successfully.");
 
                 fetchedBatchId = -1;
@@ -942,7 +952,7 @@ public class inventoryController {
         purchasePrice.clear();
         sellingPrice.clear();
 
-        pharmacyId.setText("PHARM-001");
+        pharmacyId.setText(SessionContext.getCurrentPharmacyId("PHARM-001"));
 
         batchStatus.setValue("AVAILABLE");
         receivedDate.setValue(LocalDate.now());
@@ -1220,6 +1230,10 @@ public class inventoryController {
 
                     String[] row = rows.get(i);
 
+        // Default values
+        pharmacyId.setText(SessionContext.getCurrentPharmacyId("PHARM-001"));
+        batchStatus.setValue("AVAILABLE");
+        receivedDate.setValue(LocalDate.now());
                     medicinePst.setString(1, row[0]);
 
                     int medicineId;
