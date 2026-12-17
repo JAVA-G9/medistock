@@ -28,6 +28,7 @@ public class ExchangeService {
     private final AtomicInteger listingIdGenerator = new AtomicInteger(1000);
     private final AtomicInteger requestIdGenerator = new AtomicInteger(5000);
     private final AtomicInteger transferIdGenerator = new AtomicInteger(8000);
+    private volatile boolean suppressEvents = false;
 
     public ExchangeService() {
         this(new InMemoryExchangeRepository(), new EventProducer());
@@ -56,7 +57,9 @@ public class ExchangeService {
     }
 
     private void initSampleData() {
-        final String PHARM1_ID = "PHARM-001";
+        suppressEvents = true;
+        try {
+            final String PHARM1_ID = "PHARM-001";
         final String PHARM1_NAME = "Apex Care Pharmacy (Metro City)";
         final String PHARM2_ID = "PHARM-002";
         final String PHARM2_NAME = "City Health Drugstore (Riverdale)";
@@ -152,6 +155,9 @@ public class ExchangeService {
             updateTransferStatus(trf3.getTransferId(), StockTransfer.TransferStatus.DELIVERED);
         } catch (Exception ignored) {
         }
+        } finally {
+            suppressEvents = false;
+        }
     }
     public ExchangeListing createListing(String sellerPharmacyId, String sellerPharmacyName,
                                          String medicineName, String batchNumber,
@@ -172,7 +178,9 @@ public class ExchangeService {
         );
 
         exchangeRepository.saveListing(listing);
-        eventProducer.publishListingCreated(listing);
+        if (!suppressEvents) {
+            eventProducer.publishListingCreated(listing);
+        }
 
         System.out.printf("[EXCHANGE-SERVICE] Created listing %s for %s (%d units)%n",
                 listingId, medicineName, totalQuantity);
@@ -214,7 +222,9 @@ public class ExchangeService {
             }
             listing.setStatus(ExchangeListing.ListingStatus.CANCELLED);
             exchangeRepository.updateListing(listing);
-            eventProducer.publishListingCancelled(listing);
+            if (!suppressEvents) {
+                eventProducer.publishListingCancelled(listing);
+            }
             return true;
         }
     }
@@ -271,9 +281,11 @@ public class ExchangeService {
             exchangeRepository.saveRequest(request);
 
             // Notify via event producer
-            eventProducer.publishStockReserved(listingId, requesterPharmacyId, listing.getSellerPharmacyId(),
-                    requestedQuantity, listing.getMedicineName());
-            eventProducer.publishRequestSubmitted(request);
+            if (!suppressEvents) {
+                eventProducer.publishStockReserved(listingId, requesterPharmacyId, listing.getSellerPharmacyId(),
+                        requestedQuantity, listing.getMedicineName());
+                eventProducer.publishRequestSubmitted(request);
+            }
 
             System.out.printf("[CONCURRENCY] [%s] SUCCESS: Reserved %d units. New Available: %d%n",
                     Thread.currentThread().getName(), requestedQuantity, listing.getAvailableQuantity());
@@ -319,8 +331,9 @@ public class ExchangeService {
 
             exchangeRepository.saveTransfer(transfer);
 
-            eventProducer.publishRequestApproved(request);
-            eventProducer.publishTransferDispatched(transfer);
+            if (!suppressEvents) {
+                eventProducer.publishRequestApproved(request);
+            }
 
             System.out.printf("[EXCHANGE-SERVICE] Request %s APPROVED. Initiated Transfer %s.%n",
                     requestId, transferId);
@@ -357,9 +370,11 @@ public class ExchangeService {
             request.setStatus(ExchangeRequest.RequestStatus.REJECTED);
             exchangeRepository.updateRequest(request);
 
-            eventProducer.publishStockReleased(listing.getListingId(), request.getRequesterPharmacyId(),
-                    listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
-            eventProducer.publishRequestRejected(request, reason);
+            if (!suppressEvents) {
+                eventProducer.publishStockReleased(listing.getListingId(), request.getRequesterPharmacyId(),
+                        listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
+                eventProducer.publishRequestRejected(request, reason);
+            }
 
             System.out.printf("[EXCHANGE-SERVICE] Request %s REJECTED. Released %d units back to listing %s.%n",
                     requestId, request.getRequestedQuantity(), listing.getListingId());
@@ -395,8 +410,10 @@ public class ExchangeService {
             request.setStatus(ExchangeRequest.RequestStatus.CANCELLED);
             exchangeRepository.updateRequest(request);
 
-            eventProducer.publishStockReleased(listing.getListingId(), requesterPharmacyId,
-                    listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
+            if (!suppressEvents) {
+                eventProducer.publishStockReleased(listing.getListingId(), requesterPharmacyId,
+                        listing.getSellerPharmacyId(), request.getRequestedQuantity(), listing.getMedicineName());
+            }
         }
     }
 
@@ -422,6 +439,9 @@ public class ExchangeService {
             throw new IllegalArgumentException("Transfer not found: " + transferId);
         }
 
+        if (transfer.getStatus() == newStatus) {
+            return;
+        }
         transfer.setStatus(newStatus);
         exchangeRepository.updateTransfer(transfer);
 
@@ -434,8 +454,10 @@ public class ExchangeService {
                     exchangeRepository.updateListing(listing);
                 }
             }
-            eventProducer.publishTransferCompleted(transfer);
-        } else if (newStatus == StockTransfer.TransferStatus.DISPATCHED) {
+            if (!suppressEvents) {
+                eventProducer.publishTransferCompleted(transfer);
+            }
+        } else if (newStatus == StockTransfer.TransferStatus.DISPATCHED && !suppressEvents) {
             eventProducer.publishTransferDispatched(transfer);
         }
     }

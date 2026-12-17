@@ -1,6 +1,8 @@
 
 package org.example.medistock.controller.inventory;
 
+import com.medistock.util.SessionContext;
+import org.example.medistock.service.expiry.ExpiryService;
 import org.example.medistock.util.DBConnection;
 import java.util.concurrent.CountDownLatch;
 
@@ -790,6 +792,7 @@ public class inventoryController {
                     System.out.println(
                             "Medicine Batch Saved Successfully");
 
+                    ExpiryService.getInstance().invalidateCache();
                     loadInventoryTable();
 
                     doClearBatch(event);
@@ -998,6 +1001,7 @@ public class inventoryController {
 
                     System.out.println("Batch Updated Successfully");
 
+                    ExpiryService.getInstance().invalidateCache();
                     loadInventoryTable();
 
                 } else {
@@ -1048,6 +1052,7 @@ public class inventoryController {
 
                     System.out.println("Batch Deleted Successfully");
 
+                    ExpiryService.getInstance().invalidateCache();
                     loadInventoryTable();
 
                     doClearBatch(event);
@@ -1085,7 +1090,7 @@ public class inventoryController {
         purchasePrice.clear();
         sellingPrice.clear();
 
-        pharmacyId.setText("PHARM-001");
+        pharmacyId.setText(SessionContext.getCurrentPharmacyId("PHARM-001"));
 
         batchStatus.setValue("AVAILABLE");
 
@@ -1294,7 +1299,7 @@ public class inventoryController {
         );
 
         // Default values
-        pharmacyId.setText("PHARM-001");
+        pharmacyId.setText(SessionContext.getCurrentPharmacyId("PHARM-001"));
         batchStatus.setValue("AVAILABLE");
         receivedDate.setValue(LocalDate.now());
 

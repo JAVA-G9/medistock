@@ -41,6 +41,12 @@ public class EventConsumer implements Runnable {
         return instance;
     }
 
+    public static synchronized void stopIfStarted() {
+        if (instance != null) {
+            instance.stop();
+        }
+    }
+
     /**
      * Starts the consumer thread as a daemon thread.
      */

@@ -33,6 +33,17 @@ public final class SessionContext {
         return currentPharmacy;
     }
 
+    public static String getCurrentPharmacyId() {
+        return currentPharmacy != null && currentPharmacy.getId() != null && !currentPharmacy.getId().isBlank()
+                ? currentPharmacy.getId().trim()
+                : null;
+    }
+
+    public static String getCurrentPharmacyId(String fallbackId) {
+        String id = getCurrentPharmacyId();
+        return id != null ? id : fallbackId;
+    }
+
     public static boolean isAuthenticated() {
         return currentUser != null && currentPharmacy != null;
     }

@@ -1,24 +1,25 @@
 package org.example.medistock.controller.notifications;
 
+import com.medistock.util.SessionContext;
 import javafx.application.Platform;
+import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.fxml.Initializable;
 import javafx.scene.control.*;
-import javafx.scene.control.cell.PropertyValueFactory;
 import org.example.medistock.concurrency.CustomEventQueue;
 import org.example.medistock.concurrency.EventConsumer;
 import org.example.medistock.model.AppEvent;
 import org.example.medistock.model.Notification;
 import org.example.medistock.service.notifications.NotificationService;
-import org.example.medistock.service.reports.ReportsService;
 
 import java.net.URL;
 import java.util.List;
 import java.util.ResourceBundle;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Controller for Centralized Notifications and Event Feed.
@@ -53,12 +54,14 @@ public class NotificationsController implements Initializable {
     @FXML private TableColumn<Notification, String> colStatus;
 
     private final NotificationService notificationService = NotificationService.getInstance();
-    private final ReportsService reportsService = ReportsService.getInstance();
     private final CustomEventQueue eventQueue = CustomEventQueue.getInstance();
     private final EventConsumer eventConsumer = EventConsumer.getInstance();
 
     private final ObservableList<Notification> notificationList = FXCollections.observableArrayList();
-    private final String currentPharmacyId = "PHARM-001";
+
+    private String getCurrentPharmacyId() {
+        return SessionContext.getCurrentPharmacyId("PHARM-001");
+    }
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -73,91 +76,32 @@ public class NotificationsController implements Initializable {
         if (!eventConsumer.isRunning()) {
             eventConsumer.start();
         }
+        updateConsumerUi();
 
         // 2. Fetch fresh updates asynchronously in the background
-        refreshDataAsync();
+        refreshDataAsync(true);
     }
 
     private void setupTable() {
-        colTimestamp.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null ? cellData.getValue().getFormattedTimestamp() : ""
-        ));
-        colTitle.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null ? cellData.getValue().getTitle() : ""
-        ));
-        colMessage.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null ? cellData.getValue().getMessage() : ""
-        ));
+        setTextColumn(colTimestamp, Notification::getFormattedTimestamp);
+        setTextColumn(colTitle, Notification::getTitle);
+        setTextColumn(colMessage, Notification::getMessage);
 
-        // Priority Badge Cell Factory
-        colPriority.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null && cellData.getValue().getPriority() != null
-                        ? cellData.getValue().getPriority().name() : "NORMAL"
-        ));
-        colPriority.setCellFactory(col -> new TableCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    Label pill = new Label(item);
-                    if ("HIGH".equalsIgnoreCase(item) || "CRITICAL".equalsIgnoreCase(item)) {
-                        pill.setStyle("-fx-background-color: #fee2e2; -fx-text-fill: #991b1b; -fx-font-weight: bold; -fx-padding: 3 8; -fx-background-radius: 10;");
-                    } else {
-                        pill.setStyle("-fx-background-color: #e0f2fe; -fx-text-fill: #0369a1; -fx-padding: 3 8; -fx-background-radius: 10;");
-                    }
-                    setGraphic(pill);
-                    setText(null);
-                }
-            }
-        });
+        setBadgeColumn(colPriority,
+                n -> n.getPriority() != null ? n.getPriority().name() : "NORMAL",
+                item -> ("HIGH".equalsIgnoreCase(item) || "CRITICAL".equalsIgnoreCase(item))
+                        ? "-fx-background-color: #fee2e2; -fx-text-fill: #991b1b; -fx-font-weight: bold; -fx-padding: 3 8; -fx-background-radius: 10;"
+                        : "-fx-background-color: #e0f2fe; -fx-text-fill: #0369a1; -fx-padding: 3 8; -fx-background-radius: 10;");
 
-        // Type Badge Cell Factory
-        colType.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null && cellData.getValue().getType() != null
-                        ? cellData.getValue().getType().name().replace('_', ' ') : "ALERT"
-        ));
-        colType.setCellFactory(col -> new TableCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    Label pill = new Label(item);
-                    pill.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #334155; -fx-padding: 3 8; -fx-background-radius: 10;");
-                    setGraphic(pill);
-                    setText(null);
-                }
-            }
-        });
+        setBadgeColumn(colType,
+                n -> n.getType() != null ? n.getType().name().replace('_', ' ') : "ALERT",
+                item -> "-fx-background-color: #f1f5f9; -fx-text-fill: #334155; -fx-padding: 3 8; -fx-background-radius: 10;");
 
-        // Status Column
-        colStatus.setCellValueFactory(cellData -> new javafx.beans.property.SimpleStringProperty(
-                cellData.getValue() != null && cellData.getValue().isRead() ? "Read" : "Unread"
-        ));
-        colStatus.setCellFactory(col -> new TableCell<>() {
-            @Override
-            protected void updateItem(String item, boolean empty) {
-                super.updateItem(item, empty);
-                if (empty || item == null) {
-                    setText(null);
-                    setGraphic(null);
-                } else {
-                    Label pill = new Label(item);
-                    if ("Unread".equalsIgnoreCase(item)) {
-                        pill.setStyle("-fx-background-color: #fef3c7; -fx-text-fill: #92400e; -fx-font-weight: bold; -fx-padding: 3 8; -fx-background-radius: 10;");
-                    } else {
-                        pill.setStyle("-fx-background-color: #f1f5f9; -fx-text-fill: #64748b; -fx-padding: 3 8; -fx-background-radius: 10;");
-                    }
-                    setGraphic(pill);
-                    setText(null);
-                }
-            }
-        });
+        setBadgeColumn(colStatus,
+                n -> n.isRead() ? "Read" : "Unread",
+                item -> "Unread".equalsIgnoreCase(item)
+                        ? "-fx-background-color: #fef3c7; -fx-text-fill: #92400e; -fx-font-weight: bold; -fx-padding: 3 8; -fx-background-radius: 10;"
+                        : "-fx-background-color: #f1f5f9; -fx-text-fill: #64748b; -fx-padding: 3 8; -fx-background-radius: 10;");
 
         // Click row to mark as read
         notificationsTableView.setRowFactory(tv -> {
@@ -179,6 +123,31 @@ public class NotificationsController implements Initializable {
         notificationsTableView.setItems(notificationList);
     }
 
+    private void setTextColumn(TableColumn<Notification, String> column, Function<Notification, String> extractor) {
+        column.setCellValueFactory(cd -> new SimpleStringProperty(cd.getValue() != null ? extractor.apply(cd.getValue()) : ""));
+    }
+
+    private void setBadgeColumn(TableColumn<Notification, String> column,
+                                Function<Notification, String> extractor,
+                                Function<String, String> styleResolver) {
+        setTextColumn(column, extractor);
+        column.setCellFactory(col -> new TableCell<>() {
+            @Override
+            protected void updateItem(String item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty || item == null) {
+                    setText(null);
+                    setGraphic(null);
+                } else {
+                    Label pill = new Label(item);
+                    pill.setStyle(styleResolver.apply(item));
+                    setGraphic(pill);
+                    setText(null);
+                }
+            }
+        });
+    }
+
     private void setupFilters() {
         cmbTypeFilter.getItems().addAll("ALL", "EXPIRY_WARNING", "BATCH_EXPIRED", "EXCHANGE_EVENT", "LOW_STOCK", "SYSTEM_ALERT");
         cmbTypeFilter.setValue("ALL");
@@ -194,16 +163,17 @@ public class NotificationsController implements Initializable {
     }
 
     public void refreshDataAsync() {
-        new Thread(() -> {
-            List<Notification> all = notificationService.getNotifications(currentPharmacyId);
-            long unreadCount = all.stream().filter(n -> !n.isRead()).count();
-            long highPriorityCount = all.stream().filter(n -> n.getPriority() == Notification.Priority.HIGH).count();
+        refreshDataAsync(false);
+    }
 
+    public void refreshDataAsync(boolean forceRefresh) {
+        String pharmacyId = getCurrentPharmacyId();
+        new Thread(() -> {
+            List<Notification> all = notificationService.getNotifications(pharmacyId, forceRefresh);
             Platform.runLater(() -> {
                 applyFilters();
-                if (lblKpiUnread != null) lblKpiUnread.setText(String.valueOf(unreadCount));
-                if (lblKpiHighPriority != null) lblKpiHighPriority.setText(String.valueOf(highPriorityCount));
-                if (lblKpiTotal != null) lblKpiTotal.setText(String.valueOf(all.size()));
+                updateConsumerUi();
+                updateKpis(all);
             });
         }, "NotifController-LoadAsync").start();
     }
@@ -212,7 +182,7 @@ public class NotificationsController implements Initializable {
         String query = txtSearch != null ? txtSearch.getText().trim().toLowerCase() : "";
         String typeFilter = cmbTypeFilter != null ? cmbTypeFilter.getValue() : "ALL";
 
-        List<Notification> all = notificationService.getCachedNotifications(currentPharmacyId);
+        List<Notification> all = notificationService.getCachedNotifications(getCurrentPharmacyId());
         List<Notification> filtered = all.stream().filter(n -> {
             boolean matchesQuery = query.isEmpty()
                     || n.getTitle().toLowerCase().contains(query)
@@ -231,7 +201,10 @@ public class NotificationsController implements Initializable {
     }
 
     private void updateKpis() {
-        List<Notification> all = notificationService.getCachedNotifications(currentPharmacyId);
+        updateKpis(notificationService.getCachedNotifications(getCurrentPharmacyId()));
+    }
+
+    private void updateKpis(List<Notification> all) {
         long unreadCount = all.stream().filter(n -> !n.isRead()).count();
         long highPriorityCount = all.stream().filter(n -> n.getPriority() == Notification.Priority.HIGH).count();
 
@@ -261,14 +234,16 @@ public class NotificationsController implements Initializable {
 
     @FXML
     private void handleProduceTestEvent(ActionEvent event) {
+        String pharmacyId = getCurrentPharmacyId();
+        String sourcePharmacyId = "PHARM-001".equalsIgnoreCase(pharmacyId) ? "PHARM-002" : "PHARM-001";
         String eventId = "EVT-TEST-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
         AppEvent testEvent = new AppEvent(
                 eventId,
                 AppEvent.EventType.STOCK_RESERVED,
-                "PHARM-002",
-                currentPharmacyId,
+                sourcePharmacyId,
+                pharmacyId,
                 "LST-TEST-99",
-                "Pharmacy 'MedPlus' reserved 30 units of Amoxicillin 500mg from surplus listing LST-TEST-99"
+                "Partner pharmacy reserved 30 units of Amoxicillin 500mg from surplus listing LST-TEST-99"
         );
 
         try {
@@ -284,29 +259,24 @@ public class NotificationsController implements Initializable {
 
     @FXML
     private void handleTriggerTestAlert(ActionEvent event) {
-        notificationService.triggerSampleAlert(currentPharmacyId);
+        notificationService.triggerSampleAlert(getCurrentPharmacyId());
         refreshData();
     }
 
     @FXML
     private void handleMarkAllRead(ActionEvent event) {
-        notificationService.markAllAsRead(currentPharmacyId);
+        notificationService.markAllAsRead(getCurrentPharmacyId());
         refreshData();
     }
 
     @FXML
     private void handleClearRead(ActionEvent event) {
-        List<Notification> all = notificationService.getNotifications(currentPharmacyId);
-        for (Notification n : all) {
-            if (n.isRead()) {
-                notificationService.deleteNotification(n.getNotificationId());
-            }
-        }
+        notificationService.clearReadNotifications(getCurrentPharmacyId());
         refreshData();
     }
 
     @FXML
     private void handleRefresh(ActionEvent event) {
-        refreshData();
+        refreshDataAsync(true);
     }
 }
