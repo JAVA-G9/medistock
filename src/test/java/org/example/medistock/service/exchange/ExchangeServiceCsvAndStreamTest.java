@@ -66,6 +66,12 @@ public class ExchangeServiceCsvAndStreamTest {
         assertEquals("Doxycycline 100mg", importedListing.getMedicineName());
         assertEquals("Surplus strip, cold stored", importedListing.getNotes());
         assertEquals(80, importedListing.getTotalQuantity());
+
+        // Re-importing the exact same CSV for the same pharmacy must skip duplicates
+        CsvCodec.ImportResult<ExchangeListing> duplicateRun = exchangeService.importListingsFromCsv(
+                importFile, "PHARM-IMPORT", "Imported Care Pharmacy");
+        assertEquals(0, duplicateRun.getImportedCount(), "Duplicate active batch should not be re-imported");
+        assertEquals(2, duplicateRun.getErrorCount(), "Duplicate batch + broken row should both be reported");
     }
 
     @Test

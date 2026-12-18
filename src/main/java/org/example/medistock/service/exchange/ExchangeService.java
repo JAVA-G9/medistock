@@ -690,6 +690,16 @@ public class ExchangeService {
         List<String> errors = new ArrayList<>(rawResult.getErrors());
 
         for (ExchangeListing template : parsed) {
+            boolean duplicateActive = getAllListings().stream().anyMatch(existing ->
+                    existing.getStatus() != ExchangeListing.ListingStatus.CANCELLED
+                    && existing.getStatus() != ExchangeListing.ListingStatus.COMPLETED
+                    && existing.getSellerPharmacyId().equalsIgnoreCase(sellerPharmacyId)
+                    && existing.getBatchNumber().equalsIgnoreCase(template.getBatchNumber()));
+            if (duplicateActive) {
+                errors.add("Skipped duplicate batch '" + template.getBatchNumber()
+                        + "' (" + template.getMedicineName() + "): already active for this pharmacy");
+                continue;
+            }
             try {
                 ExchangeListing created = createListing(
                         sellerPharmacyId,
