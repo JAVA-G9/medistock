@@ -96,101 +96,176 @@ public class ExchangeService {
         suppressEvents = true;
         try {
             final String PHARM1_ID = "PHARM-001";
-        final String PHARM1_NAME = "Apex Care Pharmacy (Metro City)";
-        final String PHARM2_ID = "PHARM-002";
-        final String PHARM2_NAME = "City Health Drugstore (Riverdale)";
-        final String PHARM3_ID = "PHARM-003";
-        final String PHARM3_NAME = "GreenCross LifeSciences (Green Valley)";
+            final String PHARM1_NAME = "Apex Care Pharmacy (Metro City)";
+            final String PHARM2_ID = "PHARM-002";
+            final String PHARM2_NAME = "City Health Drugstore (Riverdale)";
+            final String PHARM3_ID = "PHARM-003";
+            final String PHARM3_NAME = "GreenCross LifeSciences (Green Valley)";
 
-        // --- Antibiotics & Anti-Infectives ---
-        ExchangeListing l1 = createListing(PHARM1_ID, PHARM1_NAME, "Amoxicillin 500mg",
-                "AMX-2024-09", LocalDate.now().plusMonths(3), 120, 85.0, "Surplus stock, 35% discount for bulk exchange");
+            // --- Antibiotics & Anti-Infectives (6) ---
+            ExchangeListing l1 = createListing(PHARM1_ID, PHARM1_NAME, "Amoxicillin 500mg",
+                    "AMX-2026-09", LocalDate.now().plusMonths(3), 120, 85.0, "Surplus stock, 35% discount for bulk exchange");
 
-        ExchangeListing l2 = createListing(PHARM2_ID, PHARM2_NAME, "Azithromycin 500mg",
-                "AZI-2024-10", LocalDate.now().plusMonths(2), 70, 115.0, "Near-expiry batch, blister-packed");
+            ExchangeListing l2 = createListing(PHARM2_ID, PHARM2_NAME, "Azithromycin 500mg",
+                    "AZI-2026-10", LocalDate.now().plusMonths(2), 70, 115.0, "Near-expiry batch, blister-packed");
 
-        ExchangeListing l3 = createListing(PHARM1_ID, PHARM1_NAME, "Ciprofloxacin 500mg",
-                "CIP-2024-11", LocalDate.now().plusMonths(4), 90, 62.0, "Surplus warehouse stock");
+            ExchangeListing l3 = createListing(PHARM1_ID, PHARM1_NAME, "Ciprofloxacin 500mg",
+                    "CIP-2026-11", LocalDate.now().plusMonths(4), 90, 62.0, "Surplus warehouse stock");
 
-        ExchangeListing l4 = createListing(PHARM1_ID, PHARM1_NAME, "Augmentin 625 Duo",
-                "AUG-2024-08", LocalDate.now().plusMonths(2), 50, 165.0, "High demand antibiotic, exp in 60 days");
+            ExchangeListing l4 = createListing(PHARM1_ID, PHARM1_NAME, "Augmentin 625 Duo",
+                    "AUG-2026-08", LocalDate.now().plusMonths(2), 50, 165.0, "High demand antibiotic, exp in 60 days");
 
-        // --- Analgesics & Antipyretics ---
-        ExchangeListing l5 = createListing(PHARM2_ID, PHARM2_NAME, "Paracetamol 650mg (Dolo)",
-                "PCM-2024-12", LocalDate.now().plusMonths(5), 350, 28.0, "Overstocked monsoon batch, fast-moving");
+            ExchangeListing l19 = createListing(PHARM3_ID, PHARM3_NAME, "Doxycycline 100mg",
+                    "DOX-2026-10", LocalDate.now().plusMonths(5), 110, 54.0, "Sealed strips, dry storage verified");
 
-        ExchangeListing l6 = createListing(PHARM2_ID, PHARM2_NAME, "Ibuprofen 400mg",
-                "IBU-2024-09", LocalDate.now().plusMonths(3), 140, 34.0, "Surplus inventory from seasonal order");
+            ExchangeListing l20 = createListing(PHARM3_ID, PHARM3_NAME, "Cefixime 200mg",
+                    "CEF-2026-09", LocalDate.now().plusMonths(3), 85, 112.0, "Surplus broad-spectrum cephalosporin");
 
-        ExchangeListing l7 = createListing(PHARM1_ID, PHARM1_NAME, "Tramadol 50mg",
-                "TRM-2024-11", LocalDate.now().plusMonths(4), 60, 92.0, "Schedule H1 drug, verified chain-of-custody");
+            // --- Analgesics & Antipyretics (5) ---
+            ExchangeListing l5 = createListing(PHARM2_ID, PHARM2_NAME, "Paracetamol 650mg (Dolo)",
+                    "PCM-2026-12", LocalDate.now().plusMonths(5), 350, 28.0, "Overstocked monsoon batch, fast-moving");
 
-        // --- Chronic Care: Cardiac & Diabetes ---
-        ExchangeListing l8 = createListing(PHARM1_ID, PHARM1_NAME, "Metformin 500mg SR",
-                "MET-2024-10", LocalDate.now().plusMonths(4), 180, 42.0, "Surplus diabetes maintenance stock");
+            ExchangeListing l6 = createListing(PHARM2_ID, PHARM2_NAME, "Ibuprofen 400mg",
+                    "IBU-2026-09", LocalDate.now().plusMonths(3), 140, 34.0, "Surplus inventory from seasonal order");
 
-        ExchangeListing l9 = createListing(PHARM2_ID, PHARM2_NAME, "Glimepiride 2mg",
-                "GLM-2024-12", LocalDate.now().plusMonths(6), 110, 55.0, "Standard strip packs, verified storage");
+            ExchangeListing l7 = createListing(PHARM1_ID, PHARM1_NAME, "Tramadol 50mg",
+                    "TRM-2026-11", LocalDate.now().plusMonths(4), 60, 92.0, "Schedule H1 drug, verified chain-of-custody");
 
-        ExchangeListing l10 = createListing(PHARM1_ID, PHARM1_NAME, "Telmisartan 40mg",
-                "TEL-2024-09", LocalDate.now().plusMonths(3), 130, 78.0, "Hypertension maintenance surplus");
+            ExchangeListing l21 = createListing(PHARM3_ID, PHARM3_NAME, "Aceclofenac + Paracetamol",
+                    "ACP-2026-08", LocalDate.now().plusMonths(4), 160, 58.0, "Orthopedic clinic surplus strips");
 
-        ExchangeListing l11 = createListing(PHARM1_ID, PHARM1_NAME, "Atorvastatin 10mg",
-                "ATV-2024-11", LocalDate.now().plusMonths(5), 85, 95.0, "Lipid-lowering surplus stock");
+            ExchangeListing l22 = createListing(PHARM1_ID, PHARM1_NAME, "Diclofenac Gel 30g",
+                    "DFG-2026-12", LocalDate.now().plusMonths(6), 95, 76.0, "Topical analgesic tubes, sealed cartons");
 
-        ExchangeListing l12 = createListing(PHARM2_ID, PHARM2_NAME, "Amlodipine 5mg",
-                "AML-2024-08", LocalDate.now().plusMonths(2), 160, 32.0, "Near expiry 60-day batch, 40% discount");
+            // --- Chronic Care: Cardiac & Diabetes (8) ---
+            ExchangeListing l8 = createListing(PHARM1_ID, PHARM1_NAME, "Metformin 500mg SR",
+                    "MET-2026-10", LocalDate.now().plusMonths(4), 180, 42.0, "Surplus diabetes maintenance stock");
 
-        // --- Gastrointestinal & Antacids ---
-        ExchangeListing l13 = createListing(PHARM2_ID, PHARM2_NAME, "Pantoprazole 40mg (Pan-40)",
-                "PAN-2024-10", LocalDate.now().plusMonths(4), 220, 72.0, "High demand PPI, original carton");
+            ExchangeListing l9 = createListing(PHARM2_ID, PHARM2_NAME, "Glimepiride 2mg",
+                    "GLM-2026-12", LocalDate.now().plusMonths(6), 110, 55.0, "Standard strip packs, verified storage");
 
-        ExchangeListing l14 = createListing(PHARM1_ID, PHARM1_NAME, "Omeprazole 20mg",
-                "OME-2024-09", LocalDate.now().plusMonths(3), 95, 46.0, "Surplus capsules batch");
+            ExchangeListing l10 = createListing(PHARM1_ID, PHARM1_NAME, "Telmisartan 40mg",
+                    "TEL-2026-09", LocalDate.now().plusMonths(3), 130, 78.0, "Hypertension maintenance surplus");
 
-        ExchangeListing l15 = createListing(PHARM2_ID, PHARM2_NAME, "Ondansetron 4mg",
-                "OND-2024-11", LocalDate.now().plusMonths(5), 75, 48.0, "Antiemetic stock, dry storage maintained");
+            ExchangeListing l11 = createListing(PHARM1_ID, PHARM1_NAME, "Atorvastatin 10mg",
+                    "ATV-2026-11", LocalDate.now().plusMonths(5), 85, 95.0, "Lipid-lowering surplus stock");
 
-        // --- Respiratory & Antiallergic ---
-        // Exactly ONE listing initially published by GreenCross LifeSciences (Green Valley)
-        ExchangeListing l16 = createListing(PHARM3_ID, PHARM3_NAME, "Montelukast + Levocetirizine",
-                "MLC-2024-09", LocalDate.now().plusMonths(3), 150, 108.0, "Montair-LC equivalent, seasonal surplus from Green Valley");
+            ExchangeListing l12 = createListing(PHARM2_ID, PHARM2_NAME, "Amlodipine 5mg",
+                    "AML-2026-08", LocalDate.now().plusMonths(2), 160, 32.0, "Near expiry 60-day batch, 40% discount");
 
-        ExchangeListing l17 = createListing(PHARM1_ID, PHARM1_NAME, "Cetirizine 10mg",
-                "CET-2024-12", LocalDate.now().plusMonths(6), 260, 18.0, "Bulk antihistamine strips");
+            ExchangeListing l23 = createListing(PHARM3_ID, PHARM3_NAME, "Rosuvastatin 10mg",
+                    "RSV-2026-11", LocalDate.now().plusMonths(5), 100, 128.0, "Cardiac care surplus, original manufacturer seal");
 
-        ExchangeListing l18 = createListing(PHARM2_ID, PHARM2_NAME, "Budesonide Inhaler 200mcg",
-                "BUD-2024-07", LocalDate.now().plusMonths(2), 30, 275.0, "Sealed inhalers, temp-controlled storage");
+            ExchangeListing l24 = createListing(PHARM2_ID, PHARM2_NAME, "Clopidogrel 75mg",
+                    "CLP-2026-10", LocalDate.now().plusMonths(4), 90, 88.0, "Antiplatelet surplus stock");
 
-        // Pre-populate realistic cross-pharmacy exchange interactions
-        try {
-            // 1. City Health requests 15 units of Augmentin from Apex Care (Pending in Escrow)
-            submitRequest(l4.getListingId(), PHARM2_ID, PHARM2_NAME,
-                    15, 165.0, "Urgent requirement for local clinic prescription");
+            ExchangeListing l25 = createListing(PHARM3_ID, PHARM3_NAME, "Losartan 50mg",
+                    "LOS-2026-09", LocalDate.now().plusMonths(3), 145, 64.0, "Antihypertensive strips from bulk order");
 
-            // 2. Apex Care requests 25 units of Montelukast from Green Valley (Pending for Green Valley to Approve/Reject)
-            submitRequest(l16.getListingId(), PHARM1_ID, PHARM1_NAME,
-                    25, 108.0, "Prescription demand from Metro City outpatient branch");
+            // --- Gastrointestinal & Antacids (5) ---
+            ExchangeListing l13 = createListing(PHARM2_ID, PHARM2_NAME, "Pantoprazole 40mg (Pan-40)",
+                    "PAN-2026-10", LocalDate.now().plusMonths(4), 220, 72.0, "High demand PPI, original carton");
 
-            // 3. Green Valley requested 50 units of Paracetamol from City Health, which was Approved & Dispatched
-            ExchangeRequest req3 = submitRequest(l5.getListingId(), PHARM3_ID, PHARM3_NAME,
-                    50, 28.0, "Seasonal restocking for Green Valley dispensary");
-            StockTransfer trf1 = approveRequest(req3.getRequestId(), PHARM2_ID);
-            updateTransferStatus(trf1.getTransferId(), StockTransfer.TransferStatus.DISPATCHED);
+            ExchangeListing l14 = createListing(PHARM1_ID, PHARM1_NAME, "Omeprazole 20mg",
+                    "OME-2026-09", LocalDate.now().plusMonths(3), 95, 46.0, "Surplus capsules batch");
 
-            // 4. City Health requested 20 units of Amoxicillin from Apex Care, which was Approved & Dispatched
-            ExchangeRequest req4 = submitRequest(l1.getListingId(), PHARM2_ID, PHARM2_NAME,
-                    20, 85.0, "Urgent pediatric ward antibiotic requirement");
-            StockTransfer trf2 = approveRequest(req4.getRequestId(), PHARM1_ID);
-            updateTransferStatus(trf2.getTransferId(), StockTransfer.TransferStatus.DISPATCHED);
+            ExchangeListing l15 = createListing(PHARM2_ID, PHARM2_NAME, "Ondansetron 4mg",
+                    "OND-2026-11", LocalDate.now().plusMonths(5), 75, 48.0, "Antiemetic stock, dry storage maintained");
 
-            // 5. Green Valley requested 30 units of Metformin from Apex Care, which was Approved & Delivered
-            ExchangeRequest req5 = submitRequest(l8.getListingId(), PHARM3_ID, PHARM3_NAME,
-                    30, 42.0, "Routine restocking for diabetes clinic");
-            StockTransfer trf3 = approveRequest(req5.getRequestId(), PHARM1_ID);
-            updateTransferStatus(trf3.getTransferId(), StockTransfer.TransferStatus.DELIVERED);
-        } catch (Exception ignored) {
-        }
+            ExchangeListing l26 = createListing(PHARM3_ID, PHARM3_NAME, "Rabeprazole + Domperidone",
+                    "RBD-2026-12", LocalDate.now().plusMonths(6), 130, 84.0, "Sustained-release capsules surplus");
+
+            ExchangeListing l27 = createListing(PHARM1_ID, PHARM1_NAME, "ORS Rehydration Sachet",
+                    "ORS-2026-10", LocalDate.now().plusMonths(7), 300, 19.0, "WHO-formula electrolyte sachets");
+
+            // --- Respiratory & Antiallergic (5) ---
+            ExchangeListing l16 = createListing(PHARM3_ID, PHARM3_NAME, "Montelukast + Levocetirizine",
+                    "MLC-2026-09", LocalDate.now().plusMonths(3), 150, 108.0, "Montair-LC equivalent, seasonal surplus");
+
+            ExchangeListing l17 = createListing(PHARM1_ID, PHARM1_NAME, "Cetirizine 10mg",
+                    "CET-2026-12", LocalDate.now().plusMonths(6), 260, 18.0, "Bulk antihistamine strips");
+
+            ExchangeListing l18 = createListing(PHARM2_ID, PHARM2_NAME, "Budesonide Inhaler 200mcg",
+                    "BUD-2026-07", LocalDate.now().plusMonths(2), 30, 275.0, "Sealed inhalers, temp-controlled storage");
+
+            ExchangeListing l28 = createListing(PHARM3_ID, PHARM3_NAME, "Levosalbutamol Syrup 100ml",
+                    "LVS-2026-11", LocalDate.now().plusMonths(4), 65, 96.0, "Pediatric bronchodilator bottles");
+
+            ExchangeListing l29 = createListing(PHARM2_ID, PHARM2_NAME, "Fexofenadine 120mg",
+                    "FEX-2026-12", LocalDate.now().plusMonths(5), 115, 102.0, "Non-drowsy antihistamine surplus");
+
+            // --- Vitamins, Supplements & Dermatology (5) ---
+            ExchangeListing l30 = createListing(PHARM1_ID, PHARM1_NAME, "Vitamin D3 60000 IU",
+                    "VD3-2026-10", LocalDate.now().plusMonths(7), 120, 135.0, "Weekly softgel capsules, clinic surplus");
+
+            ExchangeListing l31 = createListing(PHARM2_ID, PHARM2_NAME, "Calcium + Vitamin D3 (Shelcal)",
+                    "SHL-2026-11", LocalDate.now().plusMonths(6), 175, 118.0, "Bone health tablets, factory sealed");
+
+            ExchangeListing l32 = createListing(PHARM3_ID, PHARM3_NAME, "B-Complex + Zinc Capsules",
+                    "BCZ-2026-12", LocalDate.now().plusMonths(8), 210, 44.0, "Immunity supplement stock");
+
+            ExchangeListing l33 = createListing(PHARM3_ID, PHARM3_NAME, "Mupirocin Ointment 5g",
+                    "MUP-2026-09", LocalDate.now().plusMonths(4), 55, 124.0, "Topical antibacterial ointment");
+
+            ExchangeListing l34 = createListing(PHARM2_ID, PHARM2_NAME, "Clotrimazole Cream 15g",
+                    "CLT-2026-10", LocalDate.now().plusMonths(5), 80, 68.0, "Antifungal dermatology surplus");
+
+            // Pre-populate realistic cross-pharmacy exchange interactions
+            // (For PHARM-001: 6 Incoming requests, 5 Outgoing requests, 3 Active Transfers)
+            try {
+                // --- INCOMING TO PHARM-001 (4 Pending + 2 Approved) ---
+                submitRequest(l4.getListingId(), PHARM2_ID, PHARM2_NAME,
+                        15, 165.0, "Urgent requirement for local clinic prescription");
+
+                submitRequest(l3.getListingId(), PHARM3_ID, PHARM3_NAME,
+                        20, 62.0, "OPD restocking for bacterial infection cases");
+
+                submitRequest(l7.getListingId(), PHARM2_ID, PHARM2_NAME,
+                        12, 92.0, "Post-surgical pain management requirement");
+
+                submitRequest(l10.getListingId(), PHARM3_ID, PHARM3_NAME,
+                        25, 78.0, "Cardiac ward monthly refill request");
+
+                ExchangeRequest incApproved1 = submitRequest(l1.getListingId(), PHARM2_ID, PHARM2_NAME,
+                        20, 85.0, "Urgent pediatric ward antibiotic requirement");
+                StockTransfer trfInc1 = approveRequest(incApproved1.getRequestId(), PHARM1_ID);
+                updateTransferStatus(trfInc1.getTransferId(), StockTransfer.TransferStatus.DISPATCHED);
+
+                ExchangeRequest incApproved2 = submitRequest(l8.getListingId(), PHARM3_ID, PHARM3_NAME,
+                        30, 42.0, "Routine restocking for diabetes clinic");
+                StockTransfer trfInc2 = approveRequest(incApproved2.getRequestId(), PHARM1_ID);
+                updateTransferStatus(trfInc2.getTransferId(), StockTransfer.TransferStatus.DELIVERED);
+
+                // --- OUTGOING FROM PHARM-001 (4 Pending + 1 Approved) ---
+                submitRequest(l16.getListingId(), PHARM1_ID, PHARM1_NAME,
+                        25, 108.0, "Prescription demand from Metro City outpatient branch");
+
+                submitRequest(l2.getListingId(), PHARM1_ID, PHARM1_NAME,
+                        15, 115.0, "Short-term respiratory ward antibiotic backup");
+
+                submitRequest(l13.getListingId(), PHARM1_ID, PHARM1_NAME,
+                        30, 72.0, "Gastro OPD bulk refill request");
+
+                submitRequest(l25.getListingId(), PHARM1_ID, PHARM1_NAME,
+                        20, 64.0, "Hypertension clinic weekly replenishment");
+
+                ExchangeRequest outApproved1 = submitRequest(l18.getListingId(), PHARM1_ID, PHARM1_NAME,
+                        10, 275.0, "Emergency asthma inhaler stock request");
+                StockTransfer trfOut1 = approveRequest(outApproved1.getRequestId(), PHARM2_ID);
+                updateTransferStatus(trfOut1.getTransferId(), StockTransfer.TransferStatus.DISPATCHED);
+
+                // --- CROSS-PHARMACY (PHARM-002 <-> PHARM-003) ---
+                ExchangeRequest cross1 = submitRequest(l5.getListingId(), PHARM3_ID, PHARM3_NAME,
+                        50, 28.0, "Seasonal restocking for Green Valley dispensary");
+                StockTransfer trfCross1 = approveRequest(cross1.getRequestId(), PHARM2_ID);
+                updateTransferStatus(trfCross1.getTransferId(), StockTransfer.TransferStatus.DISPATCHED);
+
+                ExchangeRequest cross2 = submitRequest(l20.getListingId(), PHARM2_ID, PHARM2_NAME,
+                        15, 112.0, "Pediatric ward antibiotic stock transfer");
+                StockTransfer trfCross2 = approveRequest(cross2.getRequestId(), PHARM3_ID);
+                updateTransferStatus(trfCross2.getTransferId(), StockTransfer.TransferStatus.DELIVERED);
+            } catch (Exception ignored) {
+            }
         } finally {
             suppressEvents = false;
         }
@@ -712,6 +787,16 @@ public class ExchangeService {
         List<String> errors = new ArrayList<>(rawResult.getErrors());
 
         for (ExchangeListing template : parsed) {
+            boolean duplicateActive = getAllListings().stream().anyMatch(existing ->
+                    existing.getStatus() != ExchangeListing.ListingStatus.CANCELLED
+                    && existing.getStatus() != ExchangeListing.ListingStatus.COMPLETED
+                    && existing.getSellerPharmacyId().equalsIgnoreCase(sellerPharmacyId)
+                    && existing.getBatchNumber().equalsIgnoreCase(template.getBatchNumber()));
+            if (duplicateActive) {
+                errors.add("Skipped duplicate batch '" + template.getBatchNumber()
+                        + "' (" + template.getMedicineName() + "): already active for this pharmacy");
+                continue;
+            }
             try {
                 ExchangeListing created = createListing(
                         sellerPharmacyId,
