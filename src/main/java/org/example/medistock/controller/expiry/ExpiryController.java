@@ -1,6 +1,5 @@
 package org.example.medistock.controller.expiry;
 
-import com.medistock.model.Pharmacy;
 import com.medistock.util.SessionContext;
 import javafx.application.Platform;
 import javafx.collections.FXCollections;
@@ -83,11 +82,7 @@ public class ExpiryController implements Initializable, ExpiryMonitorthread.Scan
     private final ObservableList<ExpiryRecord> recordsList = FXCollections.observableArrayList();
 
     private String getCurrentPharmacyId() {
-        Pharmacy current = SessionContext.getCurrentPharmacy();
-        if (current != null && current.getId() != null && !current.getId().isBlank()) {
-            return current.getId();
-        }
-        return "PHARM-001";
+        return SessionContext.getCurrentPharmacyId("PHARM-001");
     }
 
     @Override

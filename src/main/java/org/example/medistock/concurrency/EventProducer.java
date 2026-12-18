@@ -106,11 +106,11 @@ public class EventProducer {
         AppEvent event = new AppEvent(
                 "EVT-" + UUID.randomUUID().toString().substring(0, 8),
                 AppEvent.EventType.STOCK_RELEASED,
-                sellerId,
                 requesterId,
+                sellerId,
                 listingId,
-                String.format("Released %d reserved units of %s back to available stock",
-                        quantity, medicineName)
+                String.format("Released %d reserved units of %s back to available stock (Listing: %s)",
+                        quantity, medicineName, listingId)
         );
         publishEvent(event);
     }

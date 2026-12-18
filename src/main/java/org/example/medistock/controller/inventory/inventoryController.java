@@ -1,31 +1,33 @@
+
 package org.example.medistock.controller.inventory;
 
-
-import javafx.stage.FileChooser;
-
+import com.medistock.util.SessionContext;
+import org.example.medistock.service.expiry.ExpiryService;
+import org.example.medistock.util.DBConnection;
 import org.example.medistock.util.InventoryCsvHandler;
-
-import java.io.File;
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.List;
-
 
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
+import javafx.collections.transformation.FilteredList;
+import javafx.collections.transformation.SortedList;
 import javafx.event.ActionEvent;
 import javafx.fxml.FXML;
 import javafx.scene.control.*;
 import javafx.scene.control.cell.PropertyValueFactory;
+import javafx.stage.FileChooser;
 
-import org.example.medistock.util.DBConnection;
-
+import java.io.File;
+import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 public class inventoryController {
 
@@ -52,8 +54,13 @@ public class inventoryController {
     @FXML private TableColumn<showBean, Double> sellingPriceCol;
     @FXML private TableColumn<showBean, LocalDate> expiryDateCol;
 
+    @FXML private TextField searchField;
+    @FXML private ComboBox<String> statusFilter;
+
     private ObservableList<showBean> inventoryList =
             FXCollections.observableArrayList();
+
+    private FilteredList<showBean> filteredList;
 
     // MEDICINE FIELDS
 
@@ -199,8 +206,144 @@ public class inventoryController {
         expiryDateCol.setCellValueFactory(
                 new PropertyValueFactory<>("expiryDate"));
 
-        inventoryTable.setItems(inventoryList);
+        // Search and filter list
+        filteredList = new FilteredList<>(inventoryList, p -> true);
+
+        SortedList<showBean> sortedList = new SortedList<>(filteredList);
+
+        sortedList.comparatorProperty().bind(
+                inventoryTable.comparatorProperty());
+
+        inventoryTable.setItems(sortedList);
+
+        // Search listener
+        searchField.textProperty().addListener(
+                (obs, oldValue, newValue) -> applyFilters()
+        );
+
+        // Filter options
+        statusFilter.setItems(FXCollections.observableArrayList(
+                "All",
+                "Expired",
+                "Near Expiry",
+                "Low Stock",
+                "Out of Stock",
+                "Available"
+        ));
+
+        statusFilter.setValue("All");
+
+        statusFilter.valueProperty().addListener(
+                (obs, oldValue, newValue) -> applyFilters()
+        );
+
+        // Colour rows according to batch status
+        inventoryTable.setRowFactory(table -> new TableRow<showBean>() {
+
+            @Override
+            protected void updateItem(showBean item, boolean empty) {
+
+                super.updateItem(item, empty);
+
+                if (empty || item == null) {
+                    setStyle("");
+                    return;
+                }
+
+                String status = getInventoryStatus(item);
+
+                if (status.equals("Expired")) {
+                    setStyle("-fx-background-color: #ffe1e1;");
+                } else if (status.equals("Near Expiry")) {
+                    setStyle("-fx-background-color: #fff0d6;");
+                } else if (status.equals("Low Stock")) {
+                    setStyle("-fx-background-color: #FEF3C7;");
+                } else if (status.equals("Out of Stock")) {
+                    setStyle("-fx-background-color: #eeeeee;");
+                } else {
+                    setStyle("");
+                }
+            }
+        });
+
+        // Update visible record count
+        filteredList.addListener(
+                (javafx.collections.ListChangeListener<showBean>) change -> {
+                    inventoryRecordCount.setText(
+                            filteredList.size() + " records shown"
+                    );
+                }
+        );
     }
+
+    // GET INVENTORY STATUS
+
+    private String getInventoryStatus(showBean batch) {
+
+        LocalDate today = LocalDate.now();
+        LocalDate cutoff = today.plusDays(NEAR_EXPIRY_DAYS);
+
+        if (batch.getExpiryDate() != null
+                && batch.getExpiryDate().isBefore(today)) {
+
+            return "Expired";
+        }
+
+        if (batch.getExpiryDate() != null
+                && !batch.getExpiryDate().isAfter(cutoff)) {
+
+            return "Near Expiry";
+        }
+
+        if (batch.getQuantityAvailable() == 0) {
+            return "Out of Stock";
+        }
+
+        if (batch.getQuantityAvailable() <= LOW_STOCK_THRESHOLD) {
+            return "Low Stock";
+        }
+
+        return "Available";
+    }
+
+    // APPLY SEARCH AND FILTER
+
+
+    private void applyFilters() {
+
+        String search = searchField.getText() == null
+                ? ""
+                : searchField.getText().trim().toLowerCase();
+
+        String selectedStatus = statusFilter.getValue();
+
+        filteredList.setPredicate(batch -> {
+
+            boolean matchesSearch =
+                    batch.getMedicineName().toLowerCase().contains(search)
+                            || batch.getBatchNumber().toLowerCase().contains(search);
+
+            boolean matchesStatus = true;
+
+            if (selectedStatus != null && !selectedStatus.equals("All")) {
+
+                if (selectedStatus.equals("Low Stock")) {
+                    matchesStatus = batch.getQuantityAvailable() > 0
+                            && batch.getQuantityAvailable() <= 20 && (batch.getExpiryDate() == null
+                            || !batch.getExpiryDate().isBefore(LocalDate.now()));;
+                } else {
+                    matchesStatus = getInventoryStatus(batch).equals(selectedStatus);
+                }
+            }
+
+            return matchesSearch && matchesStatus;
+        });
+
+        inventoryRecordCount.setText(
+                filteredList.size() + " records shown"
+        );
+    }
+
 
     // LOAD INVENTORY TABLE
 
@@ -252,10 +395,7 @@ public class inventoryController {
 
             inventoryList.setAll(list);
 
-            inventoryRecordCount.setText(
-                    inventoryList.size() + " records loaded"
-            );
-
+            applyFilters();
             updateSummaryCards();
 
         } catch (SQLException e) {
@@ -284,8 +424,10 @@ public class inventoryController {
                 .count();
 
         long lowStockCount = inventoryList.stream()
-                .filter(b -> b.getQuantityAvailable() > 0
-                        && b.getQuantityAvailable() <= LOW_STOCK_THRESHOLD)
+                .filter(batch -> batch.getQuantityAvailable() > 0
+                        && batch.getQuantityAvailable() <= 20
+                        && (batch.getExpiryDate() == null
+                        || !batch.getExpiryDate().isBefore(LocalDate.now())))
                 .count();
 
         expiredBatchesLabel.setText(String.valueOf(expiredCount));
@@ -585,6 +727,7 @@ public class inventoryController {
                 selected.indexOf(" - ") + 3
         ).trim();
     }
+
     // BATCH VALIDATION
 
     private boolean validateBatchFields() {
@@ -707,7 +850,10 @@ public class inventoryController {
 
             pst.setString(12, medicineName);
 
+            // Save first, then refresh
             pst.executeUpdate();
+
+            ExpiryService.getInstance().invalidateCache();
 
             showMessage("Batch saved successfully.");
 
@@ -802,6 +948,7 @@ public class inventoryController {
             showError("Could not fetch batch.");
         }
     }
+
     // UPDATE BATCH
 
     @FXML
@@ -866,6 +1013,8 @@ public class inventoryController {
 
                 showMessage("Batch updated successfully.");
 
+                ExpiryService.getInstance().invalidateCache();
+
                 fetchedBatchId = -1;
                 loadInventoryTable();
 
@@ -905,6 +1054,8 @@ public class inventoryController {
 
                 showMessage("Batch deleted successfully.");
 
+                ExpiryService.getInstance().invalidateCache();
+
                 fetchedBatchId = -1;
                 loadInventoryTable();
                 clearBatchForm();
@@ -942,7 +1093,9 @@ public class inventoryController {
         purchasePrice.clear();
         sellingPrice.clear();
 
-        pharmacyId.setText("PHARM-001");
+        pharmacyId.setText(
+                SessionContext.getCurrentPharmacyId("PHARM-001")
+        );
 
         batchStatus.setValue("AVAILABLE");
         receivedDate.setValue(LocalDate.now());
@@ -957,12 +1110,16 @@ public class inventoryController {
 
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Export Inventory");
+
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("CSV Files", "*.csv")
         );
+
         chooser.setInitialFileName("inventory.csv");
 
-        File file = chooser.showSaveDialog(inventoryTable.getScene().getWindow());
+        File file = chooser.showSaveDialog(
+                inventoryTable.getScene().getWindow()
+        );
 
         if (file == null) {
             return;
@@ -977,6 +1134,16 @@ public class inventoryController {
                 "Purchase Price", "Selling Price",
                 "Pharmacy ID", "Status", "Received Date"
         });
+
+        // Get the records currently visible after filtering
+        Set<String> visibleBatches = new HashSet<>();
+
+        for (showBean item : filteredList) {
+
+            visibleBatches.add(
+                    item.getMedicineName() + "|" + item.getBatchNumber()
+            );
+        }
 
         String sql =
                 "SELECT m.medicine_name, b.batch_number, " +
@@ -998,41 +1165,51 @@ public class inventoryController {
 
                 while (rs.next()) {
 
-                    rows.add(new String[]{
-                            rs.getString("medicine_name"),
-                            rs.getString("batch_number"),
-                            rs.getString("manufacturing_date"),
-                            rs.getString("expiry_date"),
-                            rs.getString("quantity_received"),
-                            rs.getString("quantity_available"),
-                            rs.getString("purchase_price"),
-                            rs.getString("selling_price"),
-                            rs.getString("pharmacy_id"),
-                            rs.getString("status"),
-                            rs.getString("received_date")
-                    });
+                    String medicine = rs.getString("medicine_name");
+                    String number = rs.getString("batch_number");
+
+                    String key = medicine + "|" + number;
+
+                    if (visibleBatches.contains(key)) {
+
+                        rows.add(new String[]{
+                                medicine,
+                                number,
+                                rs.getString("manufacturing_date"),
+                                rs.getString("expiry_date"),
+                                rs.getString("quantity_received"),
+                                rs.getString("quantity_available"),
+                                rs.getString("purchase_price"),
+                                rs.getString("selling_price"),
+                                rs.getString("pharmacy_id"),
+                                rs.getString("status"),
+                                rs.getString("received_date")
+                        });
+                    }
                 }
             }
 
             InventoryCsvHandler.writeCSV(file, rows);
 
-            showMessage("Inventory exported successfully.");
+            showMessage(
+                    (rows.size() - 1) + " visible records exported successfully."
+            );
 
         } catch (SQLException | IOException e) {
+
             e.printStackTrace();
             showError("Could not export inventory.");
         }
     }
 
-
     // IMPORT INVENTORY FROM CSV
-
 
     @FXML
     void importInventoryFromCsv(ActionEvent event) {
 
         FileChooser chooser = new FileChooser();
         chooser.setTitle("Import Inventory CSV");
+
         chooser.getExtensionFilters().add(
                 new FileChooser.ExtensionFilter("CSV Files", "*.csv")
         );
@@ -1080,11 +1257,15 @@ public class inventoryController {
 
                 try {
 
-                    if (row[0].isEmpty() || row[1].isEmpty()
-                            || row[2].isEmpty() || row[3].isEmpty()
-                            || row[4].isEmpty() || row[6].isEmpty()
-                            || row[7].isEmpty() || row[8].isEmpty()
-                            || row[9].isEmpty()) {
+                    if (row[0].trim().isEmpty()
+                            || row[1].trim().isEmpty()
+                            || row[2].trim().isEmpty()
+                            || row[3].trim().isEmpty()
+                            || row[4].trim().isEmpty()
+                            || row[6].trim().isEmpty()
+                            || row[7].trim().isEmpty()
+                            || row[8].trim().isEmpty()
+                            || row[9].trim().isEmpty()) {
 
                         throw new IllegalArgumentException();
                     }
@@ -1098,7 +1279,7 @@ public class inventoryController {
 
                     int received = Integer.parseInt(row[4]);
 
-                    int available = row[5].isEmpty()
+                    int available = row[5].trim().isEmpty()
                             ? received
                             : Integer.parseInt(row[5]);
 
@@ -1120,7 +1301,7 @@ public class inventoryController {
                         throw new IllegalArgumentException();
                     }
 
-                    if (!row[10].isEmpty()) {
+                    if (!row[10].trim().isEmpty()) {
 
                         LocalDate receivedDateValue =
                                 LocalDate.parse(row[10]);
@@ -1138,7 +1319,7 @@ public class inventoryController {
                 }
             }
 
-            // Preview imported records in TableView
+            // Preview imported records
 
             ObservableList<showBean> preview =
                     FXCollections.observableArrayList();
@@ -1151,7 +1332,7 @@ public class inventoryController {
                         row[0],
                         row[1],
                         Integer.parseInt(row[4]),
-                        row[5].isEmpty()
+                        row[5].trim().isEmpty()
                                 ? Integer.parseInt(row[4])
                                 : Integer.parseInt(row[5]),
                         Double.parseDouble(row[6]),
@@ -1162,10 +1343,7 @@ public class inventoryController {
 
             inventoryList.setAll(preview);
 
-            inventoryRecordCount.setText(
-                    preview.size() + " preview records"
-            );
-
+            applyFilters();
             updateSummaryCards();
 
             // Ask before saving to database
@@ -1248,13 +1426,13 @@ public class inventoryController {
                     insertPst.setString(7, row[8]);
                     insertPst.setString(8, row[9]);
                     insertPst.setInt(9,
-                            row[5].isEmpty()
+                            row[5].trim().isEmpty()
                                     ? Integer.parseInt(row[4])
                                     : Integer.parseInt(row[5]));
                     insertPst.setDouble(10,
                             Double.parseDouble(row[7]));
 
-                    if (row[10].isEmpty()) {
+                    if (row[10].trim().isEmpty()) {
                         insertPst.setNull(11, java.sql.Types.DATE);
                     } else {
                         insertPst.setDate(11,
@@ -1274,8 +1452,11 @@ public class inventoryController {
                 throw e;
 
             } finally {
+
                 con.setAutoCommit(true);
             }
+
+            ExpiryService.getInstance().invalidateCache();
 
             loadBatchMedicines();
             loadInventoryTable();
@@ -1285,9 +1466,11 @@ public class inventoryController {
         } catch (Exception e) {
 
             e.printStackTrace();
+
+            loadInventoryTable();
+
             showError("Import failed: " + e.getMessage()
                     + "\nNo records were imported.");
         }
     }
-
 }
